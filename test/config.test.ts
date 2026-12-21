@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { loadConfig } from '../src/server/config.ts';
+import { findNetworkShare, networkShareName } from '../src/server/db/network-share.ts';
 import { tempDir } from './helpers.ts';
 
 test('blank settings count as not set', () => {
@@ -25,4 +26,10 @@ test('the signing key is created once and only its owner can read it', () => {
 test('a proxy address list is passed on as it is', () => {
   const config = loadConfig({ DATA_DIR: tempDir(), TRUST_PROXY: '10.0.0.1,172.16.0.0/12' });
   expect(config.trustProxy).toBe('10.0.0.1,172.16.0.0/12');
+});
+
+test('a data folder on a network share is recognised, and a local disk is not', () => {
+  // The same number can arrive as a negative one, depending on the processor.
+  expect([0x6969, 0xff534d42, -0xacb2be].map(networkShareName)).toEqual(['NFS', 'SMB', 'SMB']);
+  expect(findNetworkShare(tempDir())).toBeNull();
 });

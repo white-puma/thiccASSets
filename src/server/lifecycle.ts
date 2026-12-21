@@ -5,6 +5,7 @@ import { applyRestore, createBackup, readRestoreRequest } from './backup/archive
 import type { Config } from './config.ts';
 import { createDb, type Db, openSqlite } from './db/client.ts';
 import { applyMigrations, hasData, loadMigrations, pendingMigrations } from './db/migrate.ts';
+import { findNetworkShare } from './db/network-share.ts';
 import { session } from './db/schema.ts';
 import { buildApp } from './http/app.ts';
 import { createLogger, type Logger } from './logger.ts';
@@ -62,6 +63,13 @@ async function restoreIfRequested(config: Config, log: Logger): Promise<((db: Db
 
 /** Brings the database up to date, after making a copy of it. */
 async function openDatabase(config: Config, log: Logger): Promise<Db> {
+  const share = findNetworkShare(config.paths.data);
+  if (share) {
+    log.warn(
+      `The data folder is on a network share (${share}). The database can be damaged there. ` +
+        'Move the data folder to a local disk. Backups may stay on the share.',
+    );
+  }
   const sqlite = openSqlite(config.paths.database);
   try {
     const pending = pendingMigrations(sqlite, loadMigrations(config.paths.migrations));
