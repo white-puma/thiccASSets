@@ -38,7 +38,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.11",
     "@fontsource-variable/figtree": "^5.3.1",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-router": "^1.171.0",
