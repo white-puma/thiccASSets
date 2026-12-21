@@ -1,0 +1,102 @@
+# Architecture
+
+One Node.js program serves the web interface and the API, runs the scheduled jobs, and keeps everything in one SQLite file. There is one container and nothing else to run. The reasons are in [decisions](decisions/README.md).
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTP| A
+  subgraph Container
+    A[Access check] --> R[Routes] --> S[Services] --> D[(SQLite)]
+    J[Scheduler] --> S
+    J --> K[Backups]
+  end
+  D --- V[/data/]
+  K --- V
+```
+
+## Where things are
+
+| Folder                    | What is in it                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `src/shared`              | Roles, permissions, and the schema of every request and answer. Used by both sides  |
+| `src/server/http`         | Routes. Each one says who may use it, checks the input and calls a service          |
+| `src/server/services`     | The rules, one file for each area. The only code that changes records               |
+| `src/server/db`           | Tables, the connection and the migration runner                                     |
+| `src/server/auth`         | Passwords and sessions. The only code that touches Better Auth                      |
+| `src/server/backup`       | Making and restoring backups                                                        |
+| `src/server/scheduler`    | Jobs that survive restarts                                                          |
+| `src/server/lifecycle.ts` | What happens at start: restore if asked, back up, migrate, listen                   |
+| `src/web`                 | The interface: React, with pages, components and one file of text for each language |
+| `migrations`              | Plain SQL, made by `npm run db:generate` and never edited after a release           |
+| `test`, `e2e`             | Server tests, and browser tests                                                     |
+| `docker`                  | The container's start script, health check and smoke test                           |
+
+## Who may do what
+
+`src/shared/access.ts` is the only place that says what a role can do. Every route declares its access:
+
+```ts
+config: {
+  access: 'public';
+} // anybody
+config: {
+  access: 'user';
+} // anybody signed in
+config: {
+  access: 'system-admin';
+} // server administrators
+config: {
+  access: {
+    household: 'people.write';
+  }
+} // members whose role has this capability
+```
+
+- **The app does not start** if a route forgets to declare it.
+- The check runs before the route's own code. Services then read only records with that household's ID.
+- Somebody outside a household gets the same "not found" as for a household that does not exist, so addresses reveal nothing.
+- Server administrators manage accounts, households and backups. They do not see inside a household they do not belong to. Somebody with access to the server's disk can, of course, read everything.
+- The interface hides what a role cannot do, but only as a courtesy.
+
+The permission tests read the list of routes from the running app, so a new route is tested without anybody remembering to add it.
+
+| Role          | Now                                                                   | Later                                  |
+| ------------- | --------------------------------------------------------------------- | -------------------------------------- |
+| Administrator | Everything in the household, including members, settings and activity |                                        |
+| Member        | See members, and manage the list of people                            | Manage assets, places, loans and tasks |
+| Read only     | See members and people                                                | See shared records                     |
+| Guest         | See the household's name                                              | See only what is shared with them      |
+
+## Data
+
+IDs are UUIDv7, so they sort by time and reveal nothing about how many records exist. Times are stored in UTC and shown in the household's time zone.
+
+| Table                                        | What it holds                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------ |
+| `user`, `account`, `session`, `verification` | Accounts, password hashes and sessions                                         |
+| `password_reset`, `invitation`               | One-time links. Only a hash of the link is stored                              |
+| `household`, `membership`                    | Households, and each person's role in them                                     |
+| `person`                                     | Anybody who owns, borrows or looks after something, with or without an account |
+| `audit_log`                                  | Who changed what, and when                                                     |
+| `job`                                        | When each scheduled job runs next, and how the last run went                   |
+| `schema_migration`                           | Which migrations have run                                                      |
+
+Records people edit have a `version`. A change says which version it started from, and is refused if somebody else changed the record in between.
+
+The tables planned for later versions are listed in the [roadmap](backlog.md).
+
+## Starting, upgrading and restoring
+
+1. If a restore was asked for, back up the current data, check the chosen backup and its checksum, and swap the data over. If that fails, swap it back.
+2. Refuse a database that has migrations this version does not know.
+3. If there are new migrations, make a backup, then run each in its own transaction and check every link between tables.
+4. Start the scheduler. A job that was missed runs once, now.
+
+## Security
+
+- Passwords are hashed with scrypt. Sessions are random tokens in `HttpOnly`, `SameSite` cookies, and end when the password changes.
+- Changes must come from the page's own address, which stops other websites from using a visitor's session.
+- Sign-in, setup and one-time links allow 10 tries in 5 minutes from each address.
+- A strict content security policy allows no outside scripts, fonts or images. Nothing is loaded from the internet, and nothing is sent there.
+- The log leaves out cookies and secret links.
+- The container runs as an ordinary user with no root powers and a read-only file system.
