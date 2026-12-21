@@ -1,0 +1,94 @@
+# Installing ThiccASSets
+
+You need a computer that runs Docker, and nothing else: no database server, no cloud account, no internet connection once the image is downloaded. Images exist for AMD64 (most PCs and servers) and ARM64 (such as a Raspberry Pi 4 or 5 with a 64-bit system).
+
+**What has been tested:** Docker and Docker Compose on Linux, on both processors, with every change. The steps for named platforms below follow how those platforms install any container, but **nobody has confirmed them on real hardware yet**. If you try one, please [tell us how it went](https://github.com/white-puma/thiccASSets/issues/new/choose).
+
+## Docker Compose
+
+1. Make a folder and download the Compose file into it:
+
+   ```sh
+   mkdir thiccassets && cd thiccassets
+   curl -O https://raw.githubusercontent.com/white-puma/thiccASSets/main/docker-compose.yml
+   ```
+
+2. Start it:
+
+   ```sh
+   docker compose up -d
+   ```
+
+3. Open `http://<your server>:8080`. The first visit asks you to create your account and household. **Do this straight away**, because the first person to open the page becomes the administrator. After that, nobody can join without an invitation.
+
+Your data is in the `data` folder beside the Compose file. To change the port, time zone or folder, see [Configuration](configuration.md).
+
+## Plain Docker
+
+```sh
+docker run -d --name thiccassets --restart unless-stopped \
+  -p 8080:8080 -v /srv/thiccassets:/data -e TZ=Australia/Sydney \
+  ghcr.io/white-puma/thiccassets:latest
+```
+
+## The settings every platform asks for
+
+| Setting                     | Value                                                          |
+| --------------------------- | -------------------------------------------------------------- |
+| Image                       | `ghcr.io/white-puma/thiccassets:latest`                        |
+| Container port              | `8080` (TCP)                                                   |
+| Folder inside the container | `/data`                                                        |
+| Variables                   | `TZ`, and `PUID` and `PGID` if your platform has its own users |
+
+Always put `/data` on a **local disk**. The database can be damaged on a network share (SMB or NFS). Backups may be on a share: see [Backups](backups.md#keeping-copies-somewhere-else).
+
+## Portainer _(not tested yet)_
+
+**Stacks → Add stack**, paste [docker-compose.yml](../docker-compose.yml), and change `./data` to a full path such as `/srv/thiccassets`. Add any settings from [.env.example](../.env.example) under **Environment variables**, then **Deploy the stack**.
+
+## Unraid _(not tested yet)_
+
+**Docker → Add Container**, then:
+
+| Field           | Value                                                   |
+| --------------- | ------------------------------------------------------- |
+| Repository      | `ghcr.io/white-puma/thiccassets:latest`                 |
+| Port            | container `8080`, host `8080`                           |
+| Path            | container `/data`, host `/mnt/user/appdata/thiccassets` |
+| Variable `PUID` | `99`                                                    |
+| Variable `PGID` | `100`                                                   |
+| Variable `TZ`   | for example `Australia/Sydney`                          |
+
+Keep the `appdata` share on a pool, not on the array. A template for Community Applications is [planned](backlog.md).
+
+## TrueNAS _(not tested yet)_
+
+In **Apps → Discover Apps**, choose **Custom App** and enter the image, port and folder from the table above, or choose **Install via YAML** and paste the Compose file with full paths. Use a dataset for `/data`, and set `PUID` and `PGID` to its owner. The `apps` user is usually `568`.
+
+## HexOS _(not tested yet)_
+
+HexOS runs on top of TrueNAS, so the TrueNAS steps should work from its TrueNAS interface. We could not confirm this from the HexOS documentation.
+
+## Synology and QNAP _(not tested yet)_
+
+- **Synology:** Container Manager → **Project → Create**, choose a folder such as `/volume1/docker/thiccassets`, and paste the Compose file. Set `PUID` and `PGID` to a user who may write there. `id <name>` over SSH shows the numbers.
+- **QNAP:** Container Station → **Applications → Create**, and paste the Compose file with full paths.
+
+## Proxmox VE _(not tested yet)_
+
+Make a small virtual machine with Debian or Ubuntu, install Docker in it, and follow [Docker Compose](#docker-compose). One processor core and 1 GB of memory are plenty. Proxmox can also run container images directly, but calls that a technology preview, so we do not recommend it for data you care about.
+
+## Which image to use
+
+| Tag      | What it is                                                                |
+| -------- | ------------------------------------------------------------------------- |
+| `latest` | The newest release                                                        |
+| `0.1`    | The newest 0.1 release, with fixes only                                   |
+| `0.1.0`  | Exactly that release, for ever                                            |
+| `edge`   | The newest unreleased code. It can be broken. Do not use it for real data |
+
+## Next steps
+
+- [Open it from outside, or over HTTPS](https.md)
+- [Know how your backups work](backups.md)
+- [Upgrade to a newer version](upgrading.md)
