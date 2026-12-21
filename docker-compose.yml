@@ -1,0 +1,29 @@
+# ThiccASSets. Works as it is: `docker compose up -d`, then open http://<your server>:8080
+# To change a setting, copy .env.example to .env and edit that. See docs/configuration.md.
+services:
+  thiccassets:
+    image: ghcr.io/white-puma/thiccassets:${THICCASSETS_VERSION:-latest}
+    container_name: thiccassets
+    restart: unless-stopped
+    ports:
+      - "${THICCASSETS_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-UTC}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      # Everything lives here: the database, uploaded files and backups. Use a local disk.
+      - ${DATA_PATH:-./data}:/data
+
+    # The container can change nothing but its data, and keeps only the powers it needs to hand
+    # the data folder to PUID and PGID. It gives those up before the application starts.
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
