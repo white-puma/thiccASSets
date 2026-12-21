@@ -1,0 +1,372 @@
+import { useQuery } from '@tanstack/react-query';
+import { Outlet } from '@tanstack/react-router';
+import { EllipsisVertical, Plus } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { z } from 'zod';
+import {
+  type AdminUser,
+  type Backup,
+  householdSettingsSchema,
+  type resetLinkSchema,
+} from '../../shared/schemas.ts';
+import { ActivityList } from '../components/ActivityList.tsx';
+import { HouseholdFields } from '../components/HouseholdFields.tsx';
+import { PageTitle, Tabs } from '../components/Shell.tsx';
+import {
+  Badge,
+  Button,
+  type Confirmation,
+  ConfirmDialog,
+  CopyLink,
+  Dialog,
+  LoadFailed,
+  Loading,
+  Notice,
+  Panel,
+  useToast,
+} from '../components/ui.tsx';
+import { api } from '../lib/api.ts';
+import { useClock } from '../lib/clock.ts';
+import { errorText, useForm } from '../lib/form.ts';
+import { queries, refresh, type Status } from '../lib/queries.ts';
+import { formatBytes, guessSettings } from '../lib/regional.ts';
+
+export function ServerLayout() {
+  const { t } = useTranslation();
+  const { data: status } = useQuery(queries.status);
+  return (
+    <>
+      <PageTitle title={t('admin.title')} />
+      <Tabs
+        label={t('admin.sections')}
+        items={[
+          { to: '/server', label: t('admin.users') },
+          { to: '/server/households', label: t('admin.households') },
+          { to: '/server/backups', label: t('admin.backups') },
+          { to: '/server/activity', label: t('admin.activity') },
+        ]}
+      />
+      <Outlet />
+      <p className="mt-8 flex flex-wrap gap-x-4 gap-y-1 text-muted">
+        {status && <span>{t('admin.version', { version: status.version })}</span>}
+        <a href="/api/docs" className="font-semibold text-brand-ink underline">
+          {t('admin.apiDocs')}
+        </a>
+      </p>
+    </>
+  );
+}
+
+// Accounts --------------------------------------------------------------------
+
+export function UsersPage() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const users = useQuery(queries.adminUsers);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
+
+  const update = async (user: AdminUser, change: Partial<AdminUser>) => {
+    await api.patch(`/admin/users/${user.id}`, change);
+    await refresh(['admin'], ['me']);
+    toast(t('adminUsers.updated', { name: user.name }));
+  };
+  const attempt = (work: Promise<unknown>) =>
+    work.catch((error: unknown) => toast(errorText(error), 'danger'));
+
+  const actionsFor = (user: AdminUser) => [
+    {
+      label: t('adminUsers.resetLink'),
+      run: () =>
+        attempt(
+          api
+            .post<z.infer<typeof resetLinkSchema>>(`/admin/users/${user.id}/reset-link`)
+            .then(({ token }) =>
+              setLink({ name: user.name, url: `${location.origin}/reset/${token}` }),
+            ),
+        ),
+    },
+    user.isSystemAdmin
+      ? {
+          label: t('adminUsers.removeAdmin'),
+          run: () => attempt(update(user, { isSystemAdmin: false })),
+        }
+      : {
+          label: t('adminUsers.makeAdmin'),
+          run: () =>
+            setConfirming({
+              title: t('adminUsers.makeAdminTitle', { name: user.name }),
+              text: t('adminUsers.makeAdminText'),
+              action: t('adminUsers.makeAdmin'),
+              run: () => update(user, { isSystemAdmin: true }),
+            }),
+        },
+    user.disabled
+      ? {
+          label: t('adminUsers.enable'),
+          run: () => attempt(update(user, { disabled: false })),
+        }
+      : {
+          label: t('adminUsers.disable'),
+          run: () =>
+            setConfirming({
+              title: t('adminUsers.disableTitle', { name: user.name }),
+              text: t('adminUsers.disableText'),
+              action: t('adminUsers.disable'),
+              danger: true,
+              run: () => update(user, { disabled: true }),
+            }),
+        },
+  ];
+
+  if (users.isPending) return <Loading />;
+  if (users.error) return <LoadFailed error={users.error} retry={users.refetch} />;
+  return (
+    <Panel title={t('admin.users')} intro={t('adminUsers.intro')}>
+      <ul className="divide-y divide-line">
+        {users.data.map((user) => (
+          <li key={user.id} className="flex items-center gap-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {user.name}
+                {user.isSystemAdmin && <Badge>{t('adminUsers.admin')}</Badge>}
+                {user.disabled && <Badge tone="danger">{t('adminUsers.disabled')}</Badge>}
+              </p>
+              <p className="text-muted wrap-anywhere">
+                {user.email} · {t('adminUsers.households', { count: user.householdCount })}
+              </p>
+            </div>
+            <DropdownMenu.Root modal={false}>
+              <DropdownMenu.Trigger
+                aria-label={t('adminUsers.actionsFor', { name: user.name })}
+                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-sunken"
+              >
+                <EllipsisVertical aria-hidden className="size-5" />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={4}
+                  className="z-40 min-w-60 rounded-xl border border-line bg-panel p-1 shadow-xl"
+                >
+                  {actionsFor(user).map(({ label, run }) => (
+                    <DropdownMenu.Item
+                      key={label}
+                      onSelect={() => void run()}
+                      className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 outline-none data-highlighted:bg-brand-soft data-highlighted:text-brand-ink"
+                    >
+                      {label}
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </li>
+        ))}
+      </ul>
+      <Dialog
+        open={link !== null}
+        onClose={() => setLink(null)}
+        title={t('adminUsers.linkTitle', { name: link?.name ?? '' })}
+        text={t('adminUsers.linkText')}
+      >
+        {link && <CopyLink label={t('adminUsers.linkLabel')} url={link.url} />}
+      </Dialog>
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+    </Panel>
+  );
+}
+
+// Households ------------------------------------------------------------------
+
+export function HouseholdsPage() {
+  const { t } = useTranslation();
+  const households = useQuery(queries.adminHouseholds);
+  const [adding, setAdding] = useState(false);
+  if (households.isPending) return <Loading />;
+  if (households.error) return <LoadFailed error={households.error} retry={households.refetch} />;
+  return (
+    <Panel
+      title={t('admin.households')}
+      intro={t('adminHouseholds.intro')}
+      action={
+        <Button onClick={() => setAdding(true)}>
+          <Plus aria-hidden className="size-5" />
+          {t('adminHouseholds.create')}
+        </Button>
+      }
+    >
+      <ul className="divide-y divide-line">
+        {households.data.map((household) => (
+          <li key={household.id} className="flex justify-between gap-3 py-3">
+            <span className="font-semibold">{household.name}</span>
+            <span className="text-muted">
+              {t('adminHouseholds.members', { count: household.memberCount })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Dialog open={adding} onClose={() => setAdding(false)} title={t('adminHouseholds.create')}>
+        <NewHouseholdForm onDone={() => setAdding(false)} />
+      </Dialog>
+    </Panel>
+  );
+}
+
+function NewHouseholdForm({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const form = useForm({
+    schema: householdSettingsSchema,
+    initial: { name: '', ...guessSettings() },
+    onSubmit: async (values) => {
+      await api.post('/households', values);
+      await refresh(['admin', 'households'], ['me']);
+      toast(t('adminHouseholds.created', { name: values.name }));
+      onDone();
+    },
+  });
+  return (
+    <form onSubmit={form.submit} noValidate className="grid gap-4">
+      {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+      <HouseholdFields field={form.field} />
+      <Button type="submit" busy={form.busy} className="justify-self-end">
+        {t('adminHouseholds.create')}
+      </Button>
+    </form>
+  );
+}
+
+// Backups ---------------------------------------------------------------------
+
+/** Waits until a new start of the server answers, then loads the page again. */
+async function waitForRestart(previous: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const status = await api.get<Status>('/status').catch(() => null);
+    if (status && status.instanceId !== previous) return true;
+  }
+  return false;
+}
+
+export function BackupsPage() {
+  const { t } = useTranslation();
+  const clock = useClock();
+  const toast = useToast();
+  const { data: status } = useQuery(queries.status);
+  const backups = useQuery(queries.backups);
+  const [creating, setCreating] = useState(false);
+  const [restoring, setRestoring] = useState<'no' | 'yes' | 'slow'>('no');
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+
+  const create = async () => {
+    setCreating(true);
+    try {
+      await api.post('/admin/backups');
+      toast(t('backups.created'));
+    } catch (error) {
+      toast(errorText(error), 'danger');
+    }
+    await refresh(['admin', 'backups']);
+    setCreating(false);
+  };
+  const askRestore = (backup: Backup) =>
+    setConfirming({
+      title: t('backups.restoreTitle', { date: clock(backup.createdAt) }),
+      text: t('backups.restoreText'),
+      action: t('backups.restore'),
+      danger: true,
+      run: async () => {
+        await api.post(`/admin/backups/${backup.name}/restore`);
+        setRestoring('yes');
+        void waitForRestart(status?.instanceId ?? '').then((ready) => {
+          if (ready) location.assign('/');
+          else setRestoring('slow');
+        });
+      },
+    });
+  const askDelete = (backup: Backup) =>
+    setConfirming({
+      title: t('backups.deleteTitle', { date: clock(backup.createdAt) }),
+      text: t('backups.deleteText'),
+      action: t('backups.delete'),
+      danger: true,
+      run: async () => {
+        await api.delete(`/admin/backups/${backup.name}`);
+        await refresh(['admin', 'backups']);
+        toast(t('backups.deleted'));
+      },
+    });
+
+  if (restoring !== 'no') {
+    return (
+      <Panel>
+        <Notice>{t(restoring === 'yes' ? 'backups.restoring' : 'backups.restoreSlow')}</Notice>
+        {restoring === 'yes' && <Loading />}
+      </Panel>
+    );
+  }
+  if (backups.isPending) return <Loading />;
+  if (backups.error) return <LoadFailed error={backups.error} retry={backups.refetch} />;
+  const { schedule } = backups.data;
+  return (
+    <Panel
+      title={t('admin.backups')}
+      intro={t('backups.intro')}
+      action={
+        <Button busy={creating} onClick={create}>
+          {t('backups.create')}
+        </Button>
+      }
+    >
+      <div className="grid gap-4">
+        <p>
+          {schedule.enabled ? t('backups.scheduleOn', schedule) : t('backups.scheduleOff')}{' '}
+          {schedule.nextRunAt && t('backups.next', { date: clock(schedule.nextRunAt) })}
+        </p>
+        {schedule.lastError && (
+          <Notice tone="danger">{t('backups.failed', { error: schedule.lastError })}</Notice>
+        )}
+        {backups.data.backups.length === 0 && <p className="text-muted">{t('backups.empty')}</p>}
+        <ul className="divide-y divide-line">
+          {backups.data.backups.map((backup) => {
+            const date = clock(backup.createdAt);
+            return (
+              <li key={backup.name} className="flex flex-wrap items-center gap-3 py-3">
+                <div className="min-w-48 flex-1">
+                  <p className="font-semibold">{date}</p>
+                  <p className="text-muted">
+                    {t(`backups.kind.${backup.kind}`)} · {formatBytes(backup.sizeBytes)}
+                  </p>
+                </div>
+                <div className="flex gap-3">
+                  <Button
+                    look="secondary"
+                    aria-label={t('backups.restoreOf', { date })}
+                    onClick={() => askRestore(backup)}
+                  >
+                    {t('backups.restore')}
+                  </Button>
+                  <Button
+                    look="quiet"
+                    aria-label={t('backups.deleteOf', { date })}
+                    onClick={() => askDelete(backup)}
+                  >
+                    {t('backups.delete')}
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+    </Panel>
+  );
+}
+
+export function ServerActivityPage() {
+  return <ActivityList path="/admin/activity" />;
+}

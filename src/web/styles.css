@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+
+/* Every colour in the app is one of these names. Both themes meet WCAG AA contrast. */
+@theme inline {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-on-brand: var(--on-brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --page: #faf8fb;
+  --panel: #ffffff;
+  --sunken: #f2eef4;
+  --ink: #2b1b2e;
+  --muted: #6b5a70;
+  --line: #e4dde7;
+  --field: #8d7d92;
+  --brand: #c2412a;
+  --brand-hover: #a63420;
+  --on-brand: #ffffff;
+  --brand-ink: #a63420;
+  --brand-soft: #ffe9e1;
+  --good: #1f6f52;
+  --good-soft: #e2f4ec;
+  --danger: #b4232f;
+  --danger-soft: #fdeaec;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #1a121d;
+    --panel: #251a29;
+    --sunken: #1f1623;
+    --ink: #f5edf6;
+    --muted: #b9a8bd;
+    --line: #3b2c40;
+    --field: #8a7890;
+    --brand: #ff9a78;
+    --brand-hover: #ffb199;
+    --on-brand: #2b1109;
+    --brand-ink: #ffb199;
+    --brand-soft: #43261f;
+    --good: #6fcfa6;
+    --good-soft: #17362a;
+    --danger: #ffb3b8;
+    --danger-soft: #47202a;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #1a121d;
+  --panel: #251a29;
+  --sunken: #1f1623;
+  --ink: #f5edf6;
+  --muted: #b9a8bd;
+  --line: #3b2c40;
+  --field: #8a7890;
+  --brand: #ff9a78;
+  --brand-hover: #ffb199;
+  --on-brand: #2b1109;
+  --brand-ink: #ffb199;
+  --brand-soft: #43261f;
+  --good: #6fcfa6;
+  --good-soft: #17362a;
+  --danger: #ffb3b8;
+  --danger-soft: #47202a;
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--ink);
+  }
+  body {
+    min-height: 100dvh;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand-ink);
+    outline-offset: 2px;
+  }
+  /* Phones zoom the page in on smaller text boxes and never zoom back out. */
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  /* Overriding everything is the point here: the person asked for less movement. */
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      /* biome-ignore lint/complexity/noImportantStyles: see above */
+      animation-duration: 0.01ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: see above */
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

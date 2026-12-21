@@ -1,0 +1,577 @@
+import { useQuery } from '@tanstack/react-query';
+import { Outlet, useNavigate } from '@tanstack/react-router';
+import { MonitorSmartphone, UserPlus } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { z } from 'zod';
+import { ROLES } from '../../shared/access.ts';
+import {
+  changeEmailSchema,
+  changePasswordSchema,
+  type createdInvitationSchema,
+  createInvitationSchema,
+  householdSettingsSchema,
+  type Invitation,
+  type Me,
+  type Member,
+  PASSWORD_MIN,
+  THEMES,
+  type Theme,
+} from '../../shared/schemas.ts';
+import { ActivityList } from '../components/ActivityList.tsx';
+import { HouseholdFields } from '../components/HouseholdFields.tsx';
+import { PageTitle, Tabs, useHousehold, useHouseholdState } from '../components/Shell.tsx';
+import {
+  Badge,
+  Button,
+  type Confirmation,
+  ConfirmDialog,
+  CopyLink,
+  Dialog,
+  LoadFailed,
+  Loading,
+  Notice,
+  Panel,
+  PasswordField,
+  SelectField,
+  TextField,
+  useToast,
+} from '../components/ui.tsx';
+import { api } from '../lib/api.ts';
+import { useClock } from '../lib/clock.ts';
+import { errorText, useForm } from '../lib/form.ts';
+import { queries, queryClient, refresh, useMe } from '../lib/queries.ts';
+import { applyTheme } from '../lib/theme.ts';
+
+export function SettingsLayout() {
+  const { t } = useTranslation();
+  const { current } = useHouseholdState();
+  const items = [
+    { to: '/settings', label: t('settings.profile') },
+    ...(current ? [{ to: '/settings/household', label: t('settings.household') }] : []),
+    ...(current?.can('members.read')
+      ? [{ to: '/settings/members', label: t('settings.members') }]
+      : []),
+    ...(current?.can('audit.read')
+      ? [{ to: '/settings/activity', label: t('settings.activity') }]
+      : []),
+  ];
+  return (
+    <>
+      <PageTitle title={t('settings.title')} />
+      <Tabs label={t('settings.sections')} items={items} />
+      <Outlet />
+    </>
+  );
+}
+
+// Your account ----------------------------------------------------------------
+
+export function ProfilePage() {
+  return (
+    <div className="grid gap-6">
+      <DetailsPanel />
+      <EmailPanel />
+      <PasswordPanel />
+      <SessionsPanel />
+    </div>
+  );
+}
+
+function DetailsPanel() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const toast = useToast();
+  const form = useForm({
+    schema: z.object({ name: z.string().trim().min(1).max(120), theme: z.enum(THEMES) }),
+    initial: { name: me.name, theme: me.theme as string },
+    onSubmit: async (values) => {
+      const updated = await api.patch<Me>('/me', values);
+      queryClient.setQueryData(queries.me.queryKey, updated);
+      await refresh(['household']);
+      toast(t('app.saved'));
+    },
+  });
+  const theme = form.field('theme');
+  return (
+    <Panel title={t('profile.details')}>
+      <form onSubmit={form.submit} noValidate className="grid max-w-md gap-4">
+        {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+        <TextField label={t('account.name')} autoComplete="name" {...form.field('name')} />
+        <SelectField
+          label={t('profile.theme')}
+          {...theme}
+          onChange={(event) => {
+            theme.onChange(event);
+            applyTheme(event.target.value as Theme);
+          }}
+        >
+          <option value="system">{t('profile.themeSystem')}</option>
+          <option value="light">{t('profile.themeLight')}</option>
+          <option value="dark">{t('profile.themeDark')}</option>
+        </SelectField>
+        <Button type="submit" busy={form.busy} className="justify-self-start">
+          {t('app.save')}
+        </Button>
+      </form>
+    </Panel>
+  );
+}
+
+function EmailPanel() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const toast = useToast();
+  const form = useForm({
+    schema: changeEmailSchema,
+    initial: { email: '', password: '' },
+    onSubmit: async (values) => {
+      await api.put('/me/email', values);
+      await refresh(['me'], ['household']);
+      form.reset();
+      toast(t('profile.emailChanged'));
+    },
+  });
+  return (
+    <Panel title={t('profile.emailTitle')} intro={t('profile.emailText', { email: me.email })}>
+      <form onSubmit={form.submit} noValidate className="grid max-w-md gap-4">
+        {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+        <TextField
+          label={t('profile.newEmail')}
+          type="email"
+          autoComplete="email"
+          {...form.field('email')}
+        />
+        <PasswordField
+          label={t('account.currentPassword')}
+          autoComplete="current-password"
+          {...form.field('password')}
+        />
+        <Button type="submit" look="secondary" busy={form.busy} className="justify-self-start">
+          {t('profile.changeEmail')}
+        </Button>
+      </form>
+    </Panel>
+  );
+}
+
+function PasswordPanel() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const form = useForm({
+    schema: changePasswordSchema,
+    initial: { currentPassword: '', newPassword: '' },
+    onSubmit: async (values) => {
+      await api.put('/me/password', values);
+      await refresh(['sessions']);
+      form.reset();
+      toast(t('profile.passwordChanged'));
+    },
+  });
+  return (
+    <Panel title={t('profile.passwordTitle')}>
+      <form onSubmit={form.submit} noValidate className="grid max-w-md gap-4">
+        {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+        <PasswordField
+          label={t('account.currentPassword')}
+          autoComplete="current-password"
+          {...form.field('currentPassword')}
+        />
+        <PasswordField
+          label={t('account.newPassword')}
+          help={t('account.passwordHelp', { count: PASSWORD_MIN })}
+          autoComplete="new-password"
+          {...form.field('newPassword')}
+        />
+        <Button type="submit" look="secondary" busy={form.busy} className="justify-self-start">
+          {t('profile.changePassword')}
+        </Button>
+      </form>
+    </Panel>
+  );
+}
+
+const BROWSERS = [
+  [/Edg\//, 'Edge'],
+  [/Firefox\/|FxiOS\//, 'Firefox'],
+  [/SamsungBrowser\//, 'Samsung Internet'],
+  [/Chrome\/|CriOS\//, 'Chrome'],
+  [/Safari\//, 'Safari'],
+] as const;
+const DEVICES = [
+  [/iPhone/, 'iPhone'],
+  [/iPad/, 'iPad'],
+  [/Android/, 'Android'],
+  [/Windows/, 'Windows'],
+  [/Mac OS X/, 'Mac'],
+  [/Linux/, 'Linux'],
+] as const;
+
+function describeDevice(userAgent: string | null): string | null {
+  const find = (list: readonly (readonly [RegExp, string])[]) =>
+    list.find(([pattern]) => pattern.test(userAgent ?? ''))?.[1];
+  return [find(BROWSERS), find(DEVICES)].filter(Boolean).join(' · ') || null;
+}
+
+function SessionsPanel() {
+  const { t } = useTranslation();
+  const clock = useClock();
+  const toast = useToast();
+  const sessions = useQuery(queries.sessions);
+  const end = async (id: string) => {
+    try {
+      await api.delete(`/me/sessions/${id}`);
+      toast(t('profile.sessionEnded'));
+    } catch (error) {
+      toast(errorText(error), 'danger');
+    }
+    await refresh(['sessions']);
+  };
+  return (
+    <Panel title={t('profile.sessionsTitle')}>
+      {sessions.isPending && <Loading />}
+      {sessions.error && <LoadFailed error={sessions.error} retry={sessions.refetch} />}
+      <ul className="divide-y divide-line">
+        {sessions.data?.map((session) => {
+          const device = describeDevice(session.userAgent) ?? t('profile.unknownDevice');
+          return (
+            <li key={session.id} className="flex flex-wrap items-center gap-3 py-3">
+              <MonitorSmartphone aria-hidden className="size-5 text-muted" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{device}</p>
+                <p className="text-muted">
+                  {t('profile.lastSeen', { date: clock(session.lastSeenAt) })}
+                </p>
+              </div>
+              {session.current ? (
+                <Badge tone="good">{t('profile.thisDevice')}</Badge>
+              ) : (
+                <Button
+                  look="secondary"
+                  aria-label={t('profile.endSessionOf', { device })}
+                  onClick={() => end(session.id)}
+                >
+                  {t('profile.endSession')}
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
+
+// Household -------------------------------------------------------------------
+
+export function HouseholdPage() {
+  const { household } = useHousehold();
+  // A new form for each household and each saved version.
+  return <HouseholdForm key={`${household.id}-${household.version}`} />;
+}
+
+function HouseholdForm() {
+  const { t } = useTranslation();
+  const { household, can } = useHousehold();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const editable = can('household.manage');
+  const { id, version, createdAt: _, ...settings } = household;
+  const form = useForm({
+    schema: householdSettingsSchema,
+    initial: settings,
+    onSubmit: async (values) => {
+      await api.put(`/households/${id}`, { ...values, version });
+      await refresh(['me']);
+      toast(t('app.saved'));
+    },
+  });
+  const askLeave = () =>
+    setConfirming({
+      title: t('householdSettings.leaveConfirm', { name: household.name }),
+      text: t('householdSettings.leaveText'),
+      action: t('householdSettings.leave'),
+      danger: true,
+      run: async () => {
+        await api.delete(`/households/${id}/membership`);
+        await navigate({ to: '/' });
+        await refresh(['me']);
+      },
+    });
+  return (
+    <div className="grid gap-6">
+      <Panel
+        title={t('settings.household')}
+        intro={editable ? undefined : t('householdSettings.readOnly')}
+      >
+        <form onSubmit={form.submit} noValidate className="grid max-w-2xl gap-4">
+          {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+          <HouseholdFields field={form.field} disabled={!editable} />
+          {editable && (
+            <Button type="submit" busy={form.busy} className="justify-self-start">
+              {t('app.save')}
+            </Button>
+          )}
+        </form>
+      </Panel>
+      <Panel
+        title={t('householdSettings.leaveTitle')}
+        intro={t('householdSettings.leaveText')}
+        action={
+          <Button look="danger" onClick={askLeave}>
+            {t('householdSettings.leave')}
+          </Button>
+        }
+      />
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+    </div>
+  );
+}
+
+// Members ---------------------------------------------------------------------
+
+export function MembersPage() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const { household, can } = useHousehold();
+  const toast = useToast();
+  const manage = can('members.manage');
+  const members = useQuery(queries.members(household.id));
+  const invitations = useQuery({ ...queries.invitations(household.id), enabled: manage });
+  const [inviting, setInviting] = useState(false);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const path = `/households/${household.id}`;
+  const reload = () => refresh(['household', household.id], ['me']);
+
+  const changeRole = async (member: Member, role: string) => {
+    try {
+      await api.patch(`${path}/members/${member.id}`, { role });
+      toast(
+        t('members.roleChanged', { name: member.name, role: t(`roles.${role as Member['role']}`) }),
+      );
+    } catch (error) {
+      toast(errorText(error), 'danger');
+    }
+    await reload();
+  };
+  const askRemove = (member: Member) =>
+    setConfirming({
+      title: t('members.removeTitle', { name: member.name }),
+      text: t('members.removeText'),
+      action: t('members.remove'),
+      danger: true,
+      run: async () => {
+        await api.delete(`${path}/members/${member.id}`);
+        await reload();
+        toast(t('members.removed', { name: member.name }));
+      },
+    });
+  const revoke = async (invitation: Invitation) => {
+    try {
+      await api.delete(`${path}/invitations/${invitation.id}`);
+      toast(t('members.revoked'));
+    } catch (error) {
+      toast(errorText(error), 'danger');
+    }
+    await reload();
+  };
+
+  if (members.isPending) return <Loading />;
+  if (members.error) return <LoadFailed error={members.error} retry={members.refetch} />;
+  return (
+    <div className="grid gap-6">
+      <Panel
+        title={t('members.title')}
+        intro={t('members.intro')}
+        action={
+          manage && (
+            <Button onClick={() => setInviting(true)}>
+              <UserPlus aria-hidden className="size-5" />
+              {t('members.invite')}
+            </Button>
+          )
+        }
+      >
+        <ul className="divide-y divide-line">
+          {members.data.map((member) => (
+            <li key={member.id} className="flex flex-wrap items-center gap-3 py-3">
+              <div className="min-w-40 flex-1">
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {member.name}
+                  {member.userId === me.id && <Badge>{t('members.you')}</Badge>}
+                </p>
+                <p className="text-muted">{member.email}</p>
+              </div>
+              {manage ? (
+                <div className="flex flex-wrap gap-3">
+                  <select
+                    aria-label={t('members.roleOf', { name: member.name })}
+                    value={member.role}
+                    onChange={(event) => changeRole(member, event.target.value)}
+                    className="min-h-11 rounded-lg border border-field bg-panel px-3"
+                  >
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {t(`roles.${role}`)}
+                      </option>
+                    ))}
+                  </select>
+                  {member.userId !== me.id && (
+                    <Button
+                      look="secondary"
+                      aria-label={t('members.removeOf', { name: member.name })}
+                      onClick={() => askRemove(member)}
+                    >
+                      {t('members.remove')}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <Badge>{t(`roles.${member.role}`)}</Badge>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      {manage && (invitations.data?.length ?? 0) > 0 && (
+        <Panel title={t('members.waiting')}>
+          <WaitingList invitations={invitations.data ?? []} onRevoke={revoke} />
+        </Panel>
+      )}
+      <InviteDialog open={inviting} onClose={() => setInviting(false)} onCreated={reload} />
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+    </div>
+  );
+}
+
+function WaitingList({
+  invitations,
+  onRevoke,
+}: {
+  invitations: Invitation[];
+  onRevoke: (invitation: Invitation) => void;
+}) {
+  const { t } = useTranslation();
+  const clock = useClock();
+  return (
+    <ul className="divide-y divide-line">
+      {invitations.map((invitation) => (
+        <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
+          <div className="min-w-40 flex-1">
+            <p className="font-semibold">
+              {t('members.waitingFor', {
+                note: invitation.note || t('members.someone'),
+                role: t(`roles.${invitation.role}`),
+              })}
+            </p>
+            <p className="text-muted">
+              {t('members.expiresOn', { date: clock(invitation.expiresAt) })}
+            </p>
+          </div>
+          <Button look="secondary" onClick={() => onRevoke(invitation)}>
+            {t('members.revoke')}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Lists only hold text, so "nobody" is an empty choice and the number of days needs converting.
+const inviteFormSchema = createInvitationSchema.extend({
+  personId: z.string().transform((value) => value || null),
+  expiresInDays: z.coerce.number(),
+});
+
+function InviteDialog({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const { household } = useHousehold();
+  const people = useQuery(queries.people(household.id));
+  const [link, setLink] = useState<string | null>(null);
+  const form = useForm({
+    schema: inviteFormSchema,
+    initial: { role: 'member', note: '', personId: '', expiresInDays: '7' },
+    onSubmit: async (values) => {
+      const created = await api.post<z.infer<typeof createdInvitationSchema>>(
+        `/households/${household.id}/invitations`,
+        values,
+      );
+      setLink(`${location.origin}/invite/${created.token}`);
+      await onCreated();
+    },
+  });
+  const close = () => {
+    onClose();
+    setLink(null);
+    form.reset();
+  };
+  const withoutAccount = people.data?.filter((person) => !person.hasAccount) ?? [];
+  const role = form.values.role as Member['role'];
+
+  if (link) {
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        title={t('members.linkTitle')}
+        text={t('members.linkText')}
+      >
+        <CopyLink label={t('members.linkLabel')} url={link} />
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog open={open} onClose={close} title={t('members.invite')} text={t('members.inviteText')}>
+      <form onSubmit={form.submit} noValidate className="grid gap-4">
+        {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+        <TextField
+          label={t('members.note')}
+          help={t('members.noteHelp')}
+          autoComplete="off"
+          {...form.field('note')}
+        />
+        <SelectField label={t('members.role')} help={t(`roleHelp.${role}`)} {...form.field('role')}>
+          {ROLES.map((value) => (
+            <option key={value} value={value}>
+              {t(`roles.${value}`)}
+            </option>
+          ))}
+        </SelectField>
+        {withoutAccount.length > 0 && (
+          <SelectField label={t('members.person')} {...form.field('personId')}>
+            <option value="">{t('members.personNone')}</option>
+            {withoutAccount.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
+        <SelectField label={t('members.expires')} {...form.field('expiresInDays')}>
+          {[1, 7, 30].map((count) => (
+            <option key={count} value={count}>
+              {t('members.days', { count })}
+            </option>
+          ))}
+        </SelectField>
+        <Button type="submit" busy={form.busy} className="justify-self-end">
+          {t('members.create')}
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
+
+export function HouseholdActivityPage() {
+  const { household } = useHousehold();
+  return <ActivityList path={`/households/${household.id}/activity`} />;
+}
