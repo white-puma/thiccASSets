@@ -14,9 +14,9 @@ finish() {
   status=$?
   [ "$status" -eq 0 ] || { echo "--- container log"; docker logs --tail 40 "$name" || true; }
   docker rm -f "$name" >/dev/null 2>&1 || true
-  # The files belong to the container's user, so a container has to delete them.
-  docker run --rm --entrypoint rm -v "$data:/data" "$image" -rf /data/backups /data/files 2>/dev/null || true
-  rm -rf "$data" "$jar" 2>/dev/null || true
+  # The files belong to the container's user, so a container has to give them back first.
+  docker run --rm --entrypoint chown -v "$data:/data" "$image" -R "$(id -u):$(id -g)" /data || true
+  rm -rf "$data" "$jar"
   exit "$status"
 }
 trap finish EXIT
@@ -34,6 +34,8 @@ run() {
   done
   fail "the container did not become healthy"
 }
+# Asked inside the container, because the folder is closed to whoever runs this script.
+owner() { docker exec "$name" stat -c %u:%g /data/thiccassets.sqlite; }
 api() { curl -fsS -b "$jar" -c "$jar" -H "Origin: $url" -H 'Content-Type: application/json' "$@"; }
 
 hardened=(--read-only --tmpfs /tmp --security-opt no-new-privileges --cap-drop ALL
@@ -43,7 +45,7 @@ step "a fresh start, locked down the way docker-compose.yml does it"
 run "${hardened[@]}" -e PUID=1234 -e PGID=1235 -e TZ=Australia/Sydney "$image"
 expect "user of the main process" "$(docker exec "$name" sh -c 'stat -c %u:%g /proc/1')" 1234:1235
 expect "root powers left" "$(docker exec "$name" sh -c 'grep CapEff /proc/1/status | tr -d "[:space:]"')" CapEff:0000000000000000
-expect "owner of the database" "$(stat -c %u:%g "$data/thiccassets.sqlite")" 1234:1235
+expect "owner of the database" "$(owner)" 1234:1235
 curl -fsS "$url/" | grep -q ThiccASSets || fail "the interface is missing"
 
 step "setting up, then a backup from the command line"
@@ -77,7 +79,7 @@ grep -q "Added later" <<<"$people" && fail "the restore changed nothing"
 step "a folder that belonged to somebody else, then a container that never has root"
 docker rm -f "$name" >/dev/null
 run -e PUID=4321 -e PGID=4321 "$image"
-expect "new owner of the database" "$(stat -c %u:%g "$data/thiccassets.sqlite")" 4321:4321
+expect "new owner of the database" "$(owner)" 4321:4321
 docker rm -f "$name" >/dev/null
 run --user 4321:4321 --cap-drop ALL "$image"
 
