@@ -1,4 +1,5 @@
-import { statSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { loadConfig } from '../src/server/config.ts';
 import { findNetworkShare, networkShareName } from '../src/server/db/network-share.ts';
@@ -21,6 +22,12 @@ test('the signing key is created once and only its owner can read it', () => {
   expect(first.secret.length).toBeGreaterThan(40);
   expect(loadConfig({ DATA_DIR: dir }).secret).toBe(first.secret);
   expect(statSync(first.paths.secret).mode & 0o777).toBe(0o600);
+});
+
+test('an empty or damaged signing key is refused, never used', () => {
+  const dir = tempDir();
+  writeFileSync(join(dir, 'secret.key'), '');
+  expect(() => loadConfig({ DATA_DIR: dir })).toThrow(/secret\.key is damaged/);
 });
 
 test('a proxy address list is passed on as it is', () => {

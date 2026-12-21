@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 
@@ -62,10 +62,18 @@ function parseTrustProxy(value: string): boolean | string {
 
 /** Signs session cookies. Created on first start and kept with the data. */
 function loadSecret(file: string): string {
-  if (!existsSync(file)) {
+  try {
+    // "wx" creates the file or fails, so a second program starting now cannot replace the key.
     writeFileSync(file, randomBytes(48).toString('base64url'), { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
-  return readFileSync(file, 'utf8').trim();
+  const secret = readFileSync(file, 'utf8').trim();
+  // A power cut can leave the file empty, and cookies signed with an empty key could be forged.
+  if (secret.length < 32) {
+    throw new Error(`${file} is damaged. Delete it and start again. Everybody signs in again.`);
+  }
+  return secret;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
