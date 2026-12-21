@@ -19,6 +19,7 @@ import type { Db } from '../db/client.ts';
 import { AppError } from '../errors.ts';
 import type { Logger } from '../logger.ts';
 import { currentSession, registerAccessControl, requestInfo } from './access.ts';
+import { isNearestProxy } from './proxy.ts';
 import { accountRoutes } from './routes/account.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { householdRoutes } from './routes/households.ts';
@@ -38,7 +39,7 @@ export type App = ReturnType<typeof createServer>;
 function createServer({ config, log }: AppDeps) {
   return Fastify({
     loggerInstance: log,
-    trustProxy: config.trustProxy,
+    trustProxy: config.trustProxy === true ? isNearestProxy : config.trustProxy,
     bodyLimit: 1024 * 1024,
     routerOptions: { ignoreTrailingSlash: true },
   })

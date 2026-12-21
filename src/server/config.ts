@@ -31,7 +31,7 @@ export interface Config {
   host: string;
   port: number;
   publicUrl: string | null;
-  /** False, true for one proxy hop, or a list of proxy addresses. */
+  /** False, true for one proxy on the home network, or a list of proxy addresses. */
   trustProxy: boolean | string;
   timeZone: string;
   logLevel: string;
