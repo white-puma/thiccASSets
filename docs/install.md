@@ -48,18 +48,31 @@ Always put `/data` on a **local disk**. The database can be damaged on a network
 
 ## Unraid _(not tested yet)_
 
-**Docker → Add Container**, then:
+1. Open the **Docker** tab and choose **Add Container**.
+2. Fill in:
 
-| Field           | Value                                                   |
-| --------------- | ------------------------------------------------------- |
-| Repository      | `ghcr.io/white-puma/thiccassets:latest`                 |
-| Port            | container `8080`, host `8080`                           |
-| Path            | container `/data`, host `/mnt/user/appdata/thiccassets` |
-| Variable `PUID` | `99`                                                    |
-| Variable `PGID` | `100`                                                   |
-| Variable `TZ`   | for example `Australia/Sydney`                          |
+   | Field        | Value                                   |
+   | ------------ | --------------------------------------- |
+   | Name         | `ThiccASSets`                           |
+   | Repository   | `ghcr.io/white-puma/thiccassets:latest` |
+   | Network Type | `Bridge`                                |
 
-Keep the `appdata` share on a pool, not on the array. A template for Community Applications is [planned](backlog.md).
+3. Choose **Add another Path, Port, Variable, Label or Device** once for each of these:
+
+   | Config Type | Name     | In the container       | On the server                             |
+   | ----------- | -------- | ---------------------- | ----------------------------------------- |
+   | Port        | Web page | Container Port `8080`  | Host Port `8090`, or any free port        |
+   | Path        | Data     | Container Path `/data` | Host Path `/mnt/user/appdata/thiccassets` |
+   | Variable    | User     | Key `PUID`             | Value `99`                                |
+   | Variable    | Group    | Key `PGID`             | Value `100`                               |
+
+4. Choose **Apply**, then open `http://<your server>:8090`.
+
+Unraid passes on its own time zone. Keep the `appdata` share on a pool, not on the array.
+
+With **Advanced View** on, you can also set **WebUI** to `http://[IP]:[PORT:8080]`, and **Icon URL** to `https://raw.githubusercontent.com/white-puma/thiccASSets/main/src/web/public/icon-512.png`.
+
+To run a [command](configuration.md#commands) such as `thiccassets reset-link you@example.com`, click the container's icon and choose **Console**. A template that fills in all of this is [planned](backlog.md).
 
 ## TrueNAS _(not tested yet)_
 
