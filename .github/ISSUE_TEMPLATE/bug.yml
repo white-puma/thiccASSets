@@ -1,0 +1,35 @@
+name: Something does not work
+description: Report a problem
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to repeat it help most. Please remove names and addresses.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom of the Server page, or the image tag.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Where does it run?
+      placeholder: Docker Compose on Debian 13, ARM64
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Safari on an iPhone 15
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The last lines of `docker logs thiccassets`.
+      render: text

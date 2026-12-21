@@ -1,0 +1,22 @@
+name: An idea
+description: Suggest a feature or an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Please look at the [roadmap](https://github.com/white-puma/thiccASSets/blob/main/docs/backlog.md) first. It may be on the way.
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do at home?
+      description: The situation tells us more than a finished design.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you manage today?

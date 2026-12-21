@@ -1,0 +1,39 @@
+name: Install report
+description: Tell us how installing went on your platform, good or bad
+body:
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and version
+      placeholder: Unraid 7.2, AMD64
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ThiccASSets version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - It worked as written
+        - It worked after changing something
+        - It did not work
+    validations:
+      required: true
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What did you try?
+      options:
+        - label: First-start setup
+        - label: Restarting the container and finding everything still there
+        - label: Making a backup and restoring it
+  - type: textarea
+    id: changes
+    attributes:
+      label: What should the guide say differently?
