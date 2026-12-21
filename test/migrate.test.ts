@@ -1,0 +1,76 @@
+import { execFileSync } from 'node:child_process';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { expect, test } from 'vitest';
+import { listBackups } from '../src/server/backup/archive.ts';
+import { openSqlite } from '../src/server/db/client.ts';
+import {
+  applyMigrations,
+  loadMigrations,
+  NewerDatabaseError,
+  pendingMigrations,
+} from '../src/server/db/migrate.ts';
+import { start } from '../src/server/lifecycle.ts';
+import { TestServer, tempDir, testConfig } from './helpers.ts';
+
+/** A copy of the real migrations with one more on the end, as a later release would have. */
+function nextRelease(sql: string): string {
+  const dir = join(tempDir(), 'migrations');
+  cpSync('migrations', dir, { recursive: true });
+  const file = join(dir, 'meta/_journal.json');
+  const journal = JSON.parse(readFileSync(file, 'utf8'));
+  journal.entries.push({ idx: journal.entries.length, tag: '9999_next' });
+  writeFileSync(file, JSON.stringify(journal));
+  writeFileSync(join(dir, '9999_next.sql'), sql);
+  return dir;
+}
+
+test('upgrading backs up first, then keeps every record', async () => {
+  const server = await TestServer.start();
+  const { householdId } = await server.setUp();
+  await server.running.stop();
+  const migrations = nextRelease("alter table household add column motto text default 'Tidy';");
+  const load = () => {
+    const config = testConfig(server.dir);
+    return { ...config, paths: { ...config.paths, migrations } };
+  };
+
+  const upgraded = await start(load, { onRestart: () => {} });
+  const row = upgraded.db.$client.prepare('select * from household').get();
+  expect(row).toMatchObject({ id: householdId, name: 'Peach Street', motto: 'Tidy' });
+  await upgraded.stop();
+  expect((await listBackups(server.config)).map((b) => b.kind)).toEqual(['pre-upgrade']);
+
+  // Going back to the older version must not touch a database it does not understand.
+  await expect(server.boot()).rejects.toThrow(NewerDatabaseError);
+  await expect(server.boot()).rejects.toThrow(/newer version/);
+});
+
+test('a failing migration leaves the last good version', () => {
+  const sqlite = openSqlite(join(tempDir(), 'db.sqlite'));
+  applyMigrations(sqlite, loadMigrations('migrations'));
+  const broken = loadMigrations(
+    nextRelease('create table extra (id text);--> statement-breakpoint\nnot really sql;'),
+  );
+  expect(() => applyMigrations(sqlite, pendingMigrations(sqlite, broken))).toThrow();
+  expect(pendingMigrations(sqlite, broken)).toHaveLength(1);
+  expect(sqlite.prepare("select 1 from sqlite_master where name = 'extra'").get()).toBeUndefined();
+  sqlite.close();
+});
+
+test('the migrations match the schema in the code', () => {
+  const out = tempDir();
+  cpSync('migrations', join(out, 'migrations'), { recursive: true });
+  const output = execFileSync(
+    'node_modules/.bin/drizzle-kit',
+    [
+      'generate',
+      '--dialect=sqlite',
+      '--schema=./src/server/db/schema.ts',
+      // The tool only understands a path relative to where it runs.
+      `--out=${relative('.', join(out, 'migrations'))}`,
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(output).toContain('No schema changes');
+});
