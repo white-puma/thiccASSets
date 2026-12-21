@@ -200,21 +200,23 @@ async function unpack(config: Config, name: string, into: string): Promise<Manif
   return manifest;
 }
 
-export interface RestoreRequest {
-  name: string;
-  requestedBy: string;
-}
+const restoreRequestSchema = z.object({
+  name: z.string().regex(NAME),
+  requestedBy: z.string(),
+});
+export type RestoreRequest = z.infer<typeof restoreRequestSchema>;
 
 /**
  * Checks a backup and leaves a note asking for it to be restored. The restore itself happens at
  * the next start, before anything opens the database.
  */
 export async function requestRestore(config: Config, request: RestoreRequest): Promise<Manifest> {
-  await findBackup(config, request.name);
+  const { name } = await findBackup(config, request.name);
   const work = await mkdtemp(join(config.paths.data, '.check-'));
   try {
-    const manifest = await unpack(config, request.name, work);
-    await writeFile(config.paths.restoreRequest, JSON.stringify(request));
+    const manifest = await unpack(config, name, work);
+    const note: RestoreRequest = { name, requestedBy: request.requestedBy };
+    await writeFile(config.paths.restoreRequest, JSON.stringify(note), { mode: 0o600 });
     return manifest;
   } finally {
     await rm(work, { recursive: true, force: true });
@@ -223,7 +225,8 @@ export async function requestRestore(config: Config, request: RestoreRequest): P
 
 export async function readRestoreRequest(config: Config): Promise<RestoreRequest | null> {
   try {
-    return JSON.parse(await readFile(config.paths.restoreRequest, 'utf8')) as RestoreRequest;
+    const note = JSON.parse(await readFile(config.paths.restoreRequest, 'utf8'));
+    return restoreRequestSchema.parse(note);
   } catch {
     return null;
   }
