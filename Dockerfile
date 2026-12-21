@@ -19,7 +19,7 @@ RUN npm ci --omit=dev --omit=optional --omit=peer --no-audit --no-fund \
 FROM node:26-slim
 LABEL org.opencontainers.image.title="ThiccASSets" \
       org.opencontainers.image.description="Self-hosted home asset management. For all the junk in your trunk." \
-      org.opencontainers.image.source="https://github.com/white-puma/thiccassets" \
+      org.opencontainers.image.source="https://github.com/white-puma/thiccASSets" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 # The application installs nothing while it runs.
