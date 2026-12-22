@@ -2,7 +2,7 @@
 
 You need a computer that runs Docker, and nothing else: no database server, no cloud account, no internet connection once the image is downloaded. Images exist for AMD64 (most PCs and servers) and ARM64 (such as a Raspberry Pi 4 or 5 with a 64-bit system).
 
-**What has been tested:** Docker and Docker Compose on Linux, on both processors, with every change. The steps for named platforms below follow how those platforms install any container, but **nobody has confirmed them on real hardware yet**. If you try one, please [tell us how it went](https://github.com/white-puma/thiccASSets/issues/new/choose).
+**What has been tested:** Docker and Docker Compose on Linux, on both processors, with every change. The steps for named platforms below follow how those platforms install any container, but **nobody has confirmed them on real hardware yet**, except where a heading says so. If you try one, please [tell us how it went](https://github.com/white-puma/thiccASSets/issues/new/choose).
 
 ## Docker Compose
 
@@ -46,7 +46,28 @@ Always put `/data` on a **local disk**. The database can be damaged on a network
 
 **Stacks → Add stack**, paste [docker-compose.yml](../docker-compose.yml), and change `./data` to a full path such as `/srv/thiccassets`. Add any settings from [.env.example](../.env.example) under **Environment variables**, then **Deploy the stack**.
 
-## Unraid _(not tested yet)_
+## Unraid
+
+**With one command** _(confirmed on a real Unraid server)_: open the terminal with the **>\_** button at the top right, and paste this:
+
+```sh
+docker run -d --name ThiccASSets --restart unless-stopped \
+  -p 8090:8080 -v /mnt/user/appdata/thiccassets:/data \
+  -e PUID=99 -e PGID=100 -e TZ=Australia/Sydney \
+  ghcr.io/white-puma/thiccassets:latest
+```
+
+Then open the **Docker** tab, click the peach, and choose **WebUI**.
+
+Unraid lists a container started this way as **3rd Party** and has no update button for it. To update, fetch the new image and start again on the same folder, which keeps your data:
+
+```sh
+docker pull ghcr.io/white-puma/thiccassets:latest && docker rm -f ThiccASSets
+```
+
+Then paste the first command again.
+
+**With Unraid's form** _(not tested yet)_, which gives you the update button:
 
 1. Open the **Docker** tab and choose **Add Container**.
 2. Fill in:
@@ -66,13 +87,13 @@ Always put `/data` on a **local disk**. The database can be damaged on a network
    | Variable    | User     | Key `PUID`             | Value `99`                                |
    | Variable    | Group    | Key `PGID`             | Value `100`                               |
 
-4. Choose **Apply**, then open `http://<your server>:8090`.
+4. Choose **Apply**. The form passes on Unraid's own time zone.
 
-Unraid passes on its own time zone. Keep the `appdata` share on a pool, not on the array.
+Keep the `appdata` share on a pool, not on the array.
 
-With **Advanced View** on, you can also set **WebUI** to `http://[IP]:[PORT:8080]`, and **Icon URL** to `https://raw.githubusercontent.com/white-puma/thiccASSets/main/src/web/public/icon-512.png`.
+The logo and the **WebUI** entry come with the image, so there is nothing to fill in for them. Unraid downloads the logo from GitHub once. If it shows a question mark instead, choose **Check for Updates** at the bottom of the Docker tab.
 
-To run a [command](configuration.md#commands) such as `thiccassets reset-link you@example.com`, click the container's icon and choose **Console**. A template that fills in all of this is [planned](backlog.md).
+To run a [command](configuration.md#commands) such as `thiccassets reset-link you@example.com`, click the container's icon and choose **Console**. A template that fills in the form is [planned](backlog.md).
 
 ## TrueNAS _(not tested yet)_
 

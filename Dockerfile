@@ -20,7 +20,9 @@ FROM node:26-slim
 LABEL org.opencontainers.image.title="ThiccASSets" \
       org.opencontainers.image.description="Self-hosted home asset management. For all the junk in your trunk." \
       org.opencontainers.image.source="https://github.com/white-puma/thiccASSets" \
-      org.opencontainers.image.licenses="AGPL-3.0-or-later"
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      net.unraid.docker.icon="https://raw.githubusercontent.com/white-puma/thiccASSets/main/src/web/public/icon-512.png" \
+      net.unraid.docker.webui="http://[IP]:[PORT:8080]/"
 
 # The application installs nothing while it runs.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* \

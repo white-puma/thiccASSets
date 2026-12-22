@@ -38,6 +38,8 @@ run() {
 owner() { docker exec "$name" stat -c %u:%g /data/thiccassets.sqlite; }
 api() { curl -fsS -b "$jar" -c "$jar" -H "Origin: $url" -H 'Content-Type: application/json' "$@"; }
 
+label() { docker inspect -f "{{index .Config.Labels \"$1\"}}" "$name"; }
+
 hardened=(--read-only --tmpfs /tmp --security-opt no-new-privileges --cap-drop ALL
   --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETGID --cap-add SETUID)
 
@@ -47,6 +49,11 @@ expect "user of the main process" "$(docker exec "$name" sh -c 'stat -c %u:%g /p
 expect "root powers left" "$(docker exec "$name" sh -c 'grep CapEff /proc/1/status | tr -d "[:space:]"')" CapEff:0000000000000000
 expect "owner of the database" "$(owner)" 1234:1235
 curl -fsS "$url/" | grep -q ThiccASSets || fail "the interface is missing"
+
+step "what Unraid reads to show a logo and a WebUI link"
+expect "WebUI link" "$(label net.unraid.docker.webui)" "http://[IP]:[PORT:8080]/"
+icon="$(label net.unraid.docker.icon)"
+curl -fsS "$url/${icon##*/}" | head -c 8 | grep -q PNG || fail "the logo is not a PNG: $icon"
 
 step "setting up, then a backup from the command line"
 created="$(api "$url/api/v1/setup" -d '{

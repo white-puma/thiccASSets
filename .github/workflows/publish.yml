@@ -131,6 +131,7 @@ jobs:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: index
         with:
           images: ${{ needs.plan.outputs.image }}
+          annotations: org.opencontainers.image.title=ThiccASSets
           # Before 1.0 there is no "0" image: any 0.x release may ask for changes from you.
           tags: |
             type=raw,value=edge,enable=${{ github.event_name == 'push' }}

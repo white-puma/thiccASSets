@@ -34,7 +34,7 @@ docker compose up -d
 
 Open `http://<your server>:8080` and create your account. The first person to open it becomes the administrator.
 
-The [install guide](docs/install.md) covers Portainer, Unraid, TrueNAS, Synology, QNAP and Proxmox. Those steps have not been tried on real hardware yet, so [reports are very welcome](https://github.com/white-puma/thiccASSets/issues/new/choose).
+The [install guide](docs/install.md) covers Portainer, Unraid, TrueNAS, Synology, QNAP and Proxmox. Unraid has been confirmed on a real server. The others have not yet, so [reports are very welcome](https://github.com/white-puma/thiccASSets/issues/new/choose).
 
 ## Documentation
 
