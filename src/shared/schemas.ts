@@ -223,6 +223,11 @@ export const backupSchema = z.object({
 });
 export type Backup = z.infer<typeof backupSchema>;
 
+export const downloadBackupSchema = z.object({
+  password: z.string().min(1).max(PASSWORD_MAX),
+});
+export const backupDownloadSchema = z.object({ token: z.string(), expiresAt: isoDate });
+
 export const backupStatusSchema = z.object({
   backups: z.array(backupSchema),
   schedule: z.object({

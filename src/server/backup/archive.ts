@@ -91,7 +91,7 @@ export async function listBackups(config: Config): Promise<Backup[]> {
 }
 
 /** Only names that are really in the backup folder are accepted, so a path cannot get through. */
-async function findBackup(config: Config, name: string): Promise<Backup> {
+export async function findBackup(config: Config, name: string): Promise<Backup> {
   const backup = (await listBackups(config)).find((b) => b.name === name);
   if (!backup) throw new AppError('not_found', 'That backup was not found.');
   return backup;
@@ -150,6 +150,11 @@ export async function pruneBackups(config: Config): Promise<void> {
 export async function deleteBackup(config: Config, name: string): Promise<void> {
   const backup = await findBackup(config, name);
   await rm(join(config.paths.backups, backup.name));
+}
+
+export async function openBackup(config: Config, name: string) {
+  const { sizeBytes } = await findBackup(config, name);
+  return { sizeBytes, stream: createReadStream(join(config.paths.backups, name)) };
 }
 
 /** Unpacks a backup into `into` and proves it can be used, without touching live data. */

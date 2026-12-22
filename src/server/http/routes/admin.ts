@@ -4,31 +4,44 @@ import {
   adminHouseholdSchema,
   adminUserSchema,
   auditPageSchema,
+  backupDownloadSchema,
   backupSchema,
   backupStatusSchema,
+  downloadBackupSchema,
   pageQuerySchema,
   resetLinkSchema,
   updateAdminUserSchema,
 } from '../../../shared/schemas.ts';
-import { createBackup, deleteBackup, listBackups, requestRestore } from '../../backup/archive.ts';
+import {
+  createBackup,
+  deleteBackup,
+  findBackup,
+  listBackups,
+  openBackup,
+  requestRestore,
+} from '../../backup/archive.ts';
+import { createDownloadLinks } from '../../backup/downloads.ts';
 import { job } from '../../db/schema.ts';
+import { AppError } from '../../errors.ts';
 import { BACKUP_JOB } from '../../scheduler/scheduler.ts';
 import {
   createResetLink,
   listHouseholdsForAdmin,
   listUsers,
+  requirePassword,
   updateUser,
 } from '../../services/accounts.ts';
 import { listAudit, recordAudit } from '../../services/audit.ts';
 import { currentSession } from '../access.ts';
 import type { AppDeps } from '../app.ts';
-import { type Api, idParam, noContent } from './types.ts';
+import { type Api, idParam, noContent, STRICT_LIMIT, tokenParams } from './types.ts';
 
 /** Looking after the installation. None of these routes open a household's records. */
-export function adminRoutes(api: Api, { config, db, restart }: AppDeps): void {
+export function adminRoutes(api: Api, { auth, config, db, restart }: AppDeps): void {
   const access = { access: 'system-admin' } as const;
   const tags = ['Administration'];
   const backupParams = z.object({ name: z.string().max(120) });
+  const downloads = createDownloadLinks();
 
   api.get(
     '/admin/users',
@@ -137,6 +150,62 @@ export function adminRoutes(api: Api, { config, db, restart }: AppDeps): void {
         target: { type: 'backup', id: name, name },
       });
       return reply.status(204).send(null);
+    },
+  );
+
+  // A backup holds everybody's records and password hashes. Asking for the password again means that
+  // a browser left signed in is not enough to walk away with a copy.
+  api.post(
+    '/admin/backups/:name/download',
+    {
+      config: { ...access, rateLimit: STRICT_LIMIT },
+      schema: {
+        tags,
+        summary: 'Confirm your password and get a link to a backup file that works for 5 minutes',
+        params: backupParams,
+        body: downloadBackupSchema,
+        response: { 201: backupDownloadSchema },
+      },
+    },
+    async (request, reply) => {
+      const { user } = currentSession(request);
+      await requirePassword(auth, user.id, request.body.password, 'password');
+      const { name } = await findBackup(config, request.params.name);
+      recordAudit(db, {
+        householdId: null,
+        actor: user,
+        action: 'backup.downloaded',
+        target: { type: 'backup', id: name, name },
+      });
+      return reply.status(201).send(downloads.create(name, user.id));
+    },
+  );
+
+  api.get(
+    '/admin/backup-downloads/:token',
+    {
+      config: access,
+      schema: {
+        tags,
+        summary: 'Download a backup file',
+        produces: ['application/gzip'],
+        params: tokenParams,
+        response: {
+          200: z
+            .unknown()
+            .meta({ type: 'string', format: 'binary', description: 'The backup file' }),
+        },
+      },
+    },
+    async (request, reply) => {
+      const name = downloads.find(request.params.token, currentSession(request).user.id);
+      if (!name) throw new AppError('not_found', 'This download link no longer works.');
+      const { sizeBytes, stream } = await openBackup(config, name);
+      return reply
+        .type('application/gzip')
+        .header('content-length', sizeBytes)
+        .header('content-disposition', `attachment; filename="${name}"`)
+        .send(stream);
     },
   );
 

@@ -55,7 +55,7 @@ config: {
 - **The app does not start** if a route forgets to declare it.
 - The check runs before the route's own code. Services then read only records with that household's ID.
 - Somebody outside a household gets the same "not found" as for a household that does not exist, so addresses reveal nothing.
-- Server administrators manage accounts, households and backups. They do not see inside a household they do not belong to. Somebody with access to the server's disk can, of course, read everything.
+- Server administrators manage accounts, households and backups. They do not see inside a household they do not belong to. Somebody with access to the server's disk or to a backup file can, of course, read everything, so downloading a backup [asks for the password again](decisions/0007-downloading-backups.md).
 - The interface hides what a role cannot do, but only as a courtesy.
 
 The permission tests read the list of routes from the running app, so a new route is tested without anybody remembering to add it.

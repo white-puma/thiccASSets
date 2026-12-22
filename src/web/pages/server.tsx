@@ -8,6 +8,8 @@ import type { z } from 'zod';
 import {
   type AdminUser,
   type Backup,
+  type backupDownloadSchema,
+  downloadBackupSchema,
   householdSettingsSchema,
   type resetLinkSchema,
 } from '../../shared/schemas.ts';
@@ -25,6 +27,7 @@ import {
   Loading,
   Notice,
   Panel,
+  PasswordField,
   useToast,
 } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
@@ -251,6 +254,41 @@ async function waitForRestart(previous: string): Promise<boolean> {
   return false;
 }
 
+/** Asks for the password, then lets the browser fetch the file as an ordinary download. */
+function DownloadBackup({ backup, onDone }: { backup: Backup; onDone: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const form = useForm({
+    schema: downloadBackupSchema,
+    initial: { password: '' },
+    onSubmit: async (values) => {
+      const { token } = await api.post<z.infer<typeof backupDownloadSchema>>(
+        `/admin/backups/${backup.name}/download`,
+        values,
+      );
+      const link = document.createElement('a');
+      link.href = `/api/v1/admin/backup-downloads/${token}`;
+      link.download = backup.name;
+      link.click();
+      toast(t('backups.downloading'));
+      onDone();
+    },
+  });
+  return (
+    <form onSubmit={form.submit} noValidate className="grid gap-4">
+      {form.failure && <Notice tone="danger">{form.failure}</Notice>}
+      <PasswordField
+        label={t('account.currentPassword')}
+        autoComplete="current-password"
+        {...form.field('password')}
+      />
+      <Button type="submit" busy={form.busy} className="justify-self-end">
+        {t('backups.download')}
+      </Button>
+    </form>
+  );
+}
+
 export function BackupsPage() {
   const { t } = useTranslation();
   const clock = useClock();
@@ -260,6 +298,7 @@ export function BackupsPage() {
   const [creating, setCreating] = useState(false);
   const [restoring, setRestoring] = useState<'no' | 'yes' | 'slow'>('no');
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [downloading, setDownloading] = useState<Backup | null>(null);
 
   const create = async () => {
     setCreating(true);
@@ -341,7 +380,14 @@ export function BackupsPage() {
                     {t(`backups.kind.${backup.kind}`)} · {formatBytes(backup.sizeBytes)}
                   </p>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    look="secondary"
+                    aria-label={t('backups.downloadOf', { date })}
+                    onClick={() => setDownloading(backup)}
+                  >
+                    {t('backups.download')}
+                  </Button>
                   <Button
                     look="secondary"
                     aria-label={t('backups.restoreOf', { date })}
@@ -363,6 +409,16 @@ export function BackupsPage() {
         </ul>
       </div>
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+      <Dialog
+        open={downloading !== null}
+        onClose={() => setDownloading(null)}
+        title={
+          downloading ? t('backups.downloadTitle', { date: clock(downloading.createdAt) }) : ''
+        }
+        text={t('backups.downloadText')}
+      >
+        {downloading && <DownloadBackup backup={downloading} onDone={() => setDownloading(null)} />}
+      </Dialog>
     </Panel>
   );
 }

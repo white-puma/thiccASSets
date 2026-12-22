@@ -16,13 +16,15 @@ The first version. It has accounts, households and backups, but **no assets yet*
 - Password reset by a one-time link from an administrator or the command line, a list of signed-in devices, and disabling accounts
 - A record of who changed what
 - Nightly backups, backups by hand, restore from the interface or the command line, and an automatic backup before each upgrade
+- Downloading a backup in the browser, after entering your password again
 - Light and dark themes, for computers and phones
 - API documentation at `/api/docs`
 - Container images for AMD64 and ARM64 that run without root powers
+- The logo and a WebUI link in Unraid's Docker tab
 
 ### Known limits
 
-- Install steps for Unraid, TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer have not been tried on real hardware
+- Install steps for TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer have not been tried on real hardware
 - Accounts can be disabled but not deleted
 - Only server administrators can create more households
 - A new email address is not checked, because no email is sent

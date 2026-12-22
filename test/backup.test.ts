@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as tar from 'tar';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { applyRestore, createBackup, listBackups } from '../src/server/backup/archive.ts';
 import { openSqlite } from '../src/server/db/client.ts';
 import { type Client, PASSWORD, SETTINGS, TestServer, tempDir } from './helpers.ts';
@@ -137,11 +137,58 @@ test('old automatic backups are removed, and ones made by hand are kept', async 
   );
 });
 
-test('the interface lists backups but never hands out their contents', async () => {
+test('downloading a backup takes an administrator, their password and a short-lived link', async () => {
+  const server = await TestServer.start();
+  const { admin, householdId } = await server.setUp();
+  const { name } = (await admin.post('/admin/backups')).body;
+  const ask = (client: Client, password: string) =>
+    client.post(`/admin/backups/${name}/download`, { password });
+
+  const wrong = await ask(admin, 'not my password');
+  expect(wrong.status).toBe(400);
+  expect(wrong.body.error).toMatchObject({
+    code: 'wrong_password',
+    fields: { password: 'wrong_password' },
+  });
+  expect((await admin.get(`/admin/backups/${name}`)).status).toBe(404);
+  expect((await admin.get(`/admin/backup-downloads/${'x'.repeat(43)}`)).status).toBe(404);
+  const missing = await admin.post('/admin/backups/missing/download', { password: PASSWORD });
+  expect(missing.status).toBe(404);
+
+  const allowed = await ask(admin, PASSWORD);
+  expect(allowed.status).toBe(201);
+  const link = `/admin/backup-downloads/${allowed.body.token}`;
+  const download = await admin.get(link);
+  expect(download.status).toBe(200);
+  expect(download.headers).toMatchObject({
+    'content-type': 'application/gzip',
+    'content-disposition': `attachment; filename="${name}"`,
+    'cache-control': 'no-store',
+  });
+  const original = readFileSync(join(server.config.paths.backups, name));
+  expect(download.file.equals(original)).toBe(true);
+  expect((await admin.get('/admin/activity')).body.entries[0]).toMatchObject({
+    action: 'backup.downloaded',
+    actorName: 'Alex',
+  });
+
+  // The link is worth nothing to anybody else, signed in or not, or once it is old.
+  const sam = await server.addMember(admin, householdId, 'household_admin', 'Sam');
+  expect((await sam.get(link)).status).toBe(403);
+  expect((await ask(sam, PASSWORD)).status).toBe(403);
+  const { id } = (await sam.get('/me')).body;
+  await admin.patch(`/admin/users/${id}`, { isSystemAdmin: true });
+  expect((await sam.get(link)).status).toBe(404);
+  expect((await server.client().get(link)).status).toBe(401);
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 6 * 60 * 1000 });
+  onTestFinished(() => void vi.useRealTimers());
+  expect((await admin.get(link)).status).toBe(404);
+});
+
+test('the interface lists and deletes backups', async () => {
   const server = await TestServer.start();
   const { admin } = await server.setUp();
   const { name } = (await admin.post('/admin/backups')).body;
-  expect((await admin.get(`/admin/backups/${name}`)).status).toBe(404);
   expect((await admin.delete(`/admin/backups/${name}`)).status).toBe(204);
   expect((await admin.delete(`/admin/backups/${name}`)).status).toBe(404);
   expect((await admin.get('/admin/backups')).body.schedule).toMatchObject({

@@ -10,7 +10,7 @@ People need backups they can trust without stopping the app or knowing about dat
 
 A backup is a `.tar.gz` with a manifest, a consistent copy of the database, the uploaded files and the cookie key. The manifest holds the version and a checksum of the database. A restore is only written down as a request. The next start carries it out, before anything has the database open, after backing up what is there now.
 
-Backups cannot be downloaded in the browser.
+Backups cannot be downloaded in the browser. _([Decision 7](0007-downloading-backups.md) has since replaced this part.)_
 
 ## What follows
 

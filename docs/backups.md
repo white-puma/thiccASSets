@@ -11,11 +11,15 @@ Backups are made while the app is running, and nobody has to stop working.
 
 If the server was off at backup time, the backup is made when it starts again.
 
-> **A backup contains everybody's records and password hashes.** Keep it as safe as the app itself. For that reason the app can make, restore and delete backups, but never sends one to a browser.
+> **A backup contains everybody's records and password hashes.** Keep it as safe as the app itself.
 
 ## Keeping copies somewhere else
 
-Backups on the same disk do not help when the disk fails. Copy the `backups` folder to another device now and then, or let backups go straight to one:
+Backups on the same disk do not help when the disk fails, so keep a copy on another device.
+
+**In the app:** **Server → Backups → Download**. You enter your password again, because the file holds everything, and the download appears in the activity list. Do not rename the file: the app recognises backups by their names. If your browser warns that the download is not secure, that is because you open the app over plain [HTTP](https.md).
+
+**By itself:** let backups go straight to another device:
 
 ```yaml
 volumes:
@@ -40,7 +44,7 @@ docker restart thiccassets
 **On a new server:**
 
 1. [Install](install.md) and start ThiccASSets, but do not go through the setup.
-2. Copy the backup file into the `backups` folder of the new data folder.
+2. Copy the backup file, such as one you downloaded, into the `backups` folder of the new data folder.
 3. Run the three commands above.
 
 A backup from an older version is upgraded as it is restored. A backup from a newer version is refused: install that version first.

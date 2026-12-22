@@ -1,10 +1,10 @@
 import type { FastifyBaseLogger } from 'fastify';
-import { pino } from 'pino';
+import { type DestinationStream, type LoggerOptions, pino } from 'pino';
 
 export type Logger = FastifyBaseLogger;
 
-export function createLogger(level: string): Logger {
-  return pino({
+export function createLogger(level: string, destination?: DestinationStream): Logger {
+  const options: LoggerOptions = {
     level,
     base: undefined,
     timestamp: pino.stdTimeFunctions.isoTime,
@@ -13,8 +13,12 @@ export function createLogger(level: string): Logger {
     serializers: {
       req: (req: { method: string; url: string }) => ({
         method: req.method,
-        url: req.url.replace(/(\/(?:invitations|password-resets)\/)[^/?]+/, '$1[secret]'),
+        url: req.url.replace(
+          /(\/(?:invitations|password-resets|backup-downloads)\/)[^/?]+/,
+          '$1[secret]',
+        ),
       }),
     },
-  });
+  };
+  return destination ? pino(options, destination) : pino(options);
 }

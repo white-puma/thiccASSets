@@ -259,6 +259,7 @@
       "user_disabled": "disabled the account of {{target}}",
       "user_enabled": "enabled the account of {{target}}",
       "backup_created": "made a backup",
+      "backup_downloaded": "downloaded a backup",
       "backup_deleted": "deleted a backup",
       "backup_restored": "restored a backup",
       "backup_restore_failed": "tried to restore a backup, which failed. Nothing was changed"
@@ -303,7 +304,7 @@
     "created": "{{name}} was added"
   },
   "backups": {
-    "intro": "A backup holds everything: the database, uploaded files and settings. Copy the backups folder to another device now and then.",
+    "intro": "A backup holds everything: the database, uploaded files and settings. Download one to another device now and then, in case this server fails.",
     "scheduleOn": "Runs every day at {{time}} ({{timeZone}}) and keeps the last {{keep}}.",
     "scheduleOff": "Automatic backups are turned off in the server's settings.",
     "next": "Next backup {{date}}",
@@ -311,6 +312,11 @@
     "create": "Back up now",
     "created": "Backup made",
     "empty": "There are no backups yet",
+    "download": "Download",
+    "downloadOf": "Download the backup from {{date}}",
+    "downloadTitle": "Download the backup from {{date}}?",
+    "downloadText": "The file holds every household's records, and everybody's passwords in scrambled form. Keep it somewhere only you can open. Enter your password to continue.",
+    "downloading": "Your download has started",
     "restore": "Restore",
     "restoreOf": "Restore the backup from {{date}}",
     "restoreTitle": "Restore the backup from {{date}}?",

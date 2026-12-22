@@ -120,7 +120,7 @@ export function updateMe(
   });
 }
 
-async function requirePassword(
+export async function requirePassword(
   auth: Auth,
   userId: string,
   password: string,

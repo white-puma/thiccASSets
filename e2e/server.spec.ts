@@ -1,3 +1,4 @@
+import * as tar from 'tar';
 import { checkPage, expect, openMenu, setUp, test } from './fixtures.ts';
 
 test('backing up and restoring from the interface', async ({ page }) => {
@@ -29,6 +30,33 @@ test('backing up and restoring from the interface', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Edit Added later' })).toHaveCount(0);
   await page.goto('/server/backups');
   await expect(page.getByText('Before a restore')).toBeVisible();
+});
+
+test('downloading a backup after confirming the password', async ({ page }) => {
+  await setUp(page);
+  await page.goto('/server/backups');
+  await page.getByRole('button', { name: 'Back up now' }).click();
+  await page.getByRole('button', { name: /^Download the backup/ }).click();
+  await checkPage(page, 'backup-download');
+
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Current password').fill('a wrong guess');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  await expect(dialog.getByText('That is not your current password.')).toBeVisible();
+
+  await dialog.getByLabel('Current password').fill('correct horse battery');
+  const arriving = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  const download = await arriving;
+  expect(download.suggestedFilename()).toMatch(/^thiccassets-.+-manual\.tar\.gz$/);
+  const names: string[] = [];
+  await tar.list({ file: await download.path(), onReadEntry: (entry) => names.push(entry.path) });
+  expect(names).toEqual(expect.arrayContaining(['manifest.json', 'database.sqlite']));
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Your download has started')).toBeVisible();
+
+  await page.goto('/server/activity');
+  await expect(page.getByText('downloaded a backup')).toBeVisible();
 });
 
 test('a password reset link', async ({ page, browser }) => {

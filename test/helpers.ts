@@ -61,11 +61,13 @@ export class Client {
       if (maxAge === 0) this.cookies.delete(name);
       else this.cookies.set(name, encodeURIComponent(value));
     }
+    const json = String(response.headers['content-type']).startsWith('application/json');
     return {
       status: response.statusCode,
       headers: response.headers,
       // biome-ignore lint/suspicious/noExplicitAny: tests look at many differently shaped answers.
-      body: (response.body ? JSON.parse(response.body) : null) as any,
+      body: (json ? JSON.parse(response.body) : null) as any,
+      file: response.rawPayload,
     };
   }
 

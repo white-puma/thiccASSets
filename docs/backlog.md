@@ -30,12 +30,13 @@ Not started. In rough order:
 
 ## Found along the way
 
-| What                                                                                      | Why                                                                                      | When       |
-| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------- |
-| Unraid template for Community Applications                                                | Needs somebody with Unraid to test it                                                    | Before 1.0 |
-| Confirmed install steps for Unraid, TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer | Nobody has tried them on real hardware                                                   | Before 1.0 |
-| Deleting an account                                                                       | Only disabling exists today. Deleting has to decide what happens to the person's records | 0.2        |
-| Letting people other than server administrators create a household                        | Needs a server setting                                                                   | 0.2        |
-| Load each area's page only when it is opened                                              | The interface is one 200 KB download. Fine now, not when maps and the calendar arrive    | 0.3        |
-| A second language                                                                         | The texts are ready for it. Needs a translator                                           | Any time   |
-| Shopping list, suppliers, projects, kits, spare parts, replacement planning               | From the brief. Smaller than the phases, and each needs assets first                     | 0.5 to 1.x |
+| What                                                                              | Why                                                                                      | When       |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------- |
+| Unraid template for Community Applications                                        | Fills in Unraid's form and gives an update button                                        | Before 1.0 |
+| Confirmed install steps for TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer | Nobody has tried them on real hardware                                                   | Before 1.0 |
+| Uploading a downloaded backup in the browser                                      | Restoring on a new server means copying the file into a folder first                     | 0.2        |
+| Deleting an account                                                               | Only disabling exists today. Deleting has to decide what happens to the person's records | 0.2        |
+| Letting people other than server administrators create a household                | Needs a server setting                                                                   | 0.2        |
+| Load each area's page only when it is opened                                      | The interface is one 200 KB download. Fine now, not when maps and the calendar arrive    | 0.3        |
+| A second language                                                                 | The texts are ready for it. Needs a translator                                           | Any time   |
+| Shopping list, suppliers, projects, kits, spare parts, replacement planning       | From the brief. Smaller than the phases, and each needs assets first                     | 0.5 to 1.x |

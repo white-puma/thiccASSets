@@ -23,6 +23,6 @@ Only the newest release. Before 1.0 there are no older versions with separate fi
 
 - Somebody with access to the server's disk, or to a backup file. They can read everything
 - Somebody listening on your network, if you use plain HTTP. See [HTTPS](docs/https.md)
-- A server administrator. They manage accounts and backups, and can restore the whole server
+- A server administrator. They manage accounts, can download backups with their password, and can restore the whole server
 
 [Architecture](docs/architecture.md#security) describes the protections in place.

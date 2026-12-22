@@ -21,21 +21,23 @@ _Last updated for version 0.1.0._
 
 ## 3. Self-hosting
 
-| Requirement                                                              | Status     | Where                                                                 |
-| ------------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------- |
-| Images for AMD64 and ARM64                                               | Done       | Built and tested on both kinds of machine by `checks.yml`             |
-| Docker Compose file                                                      | Done       | `docker-compose.yml`                                                  |
-| Published to GitHub's registry                                           | Partly     | `publish.yml` is ready. The first image appears after the first merge |
-| Data kept when a container is replaced                                   | Done       | `docker/smoke-test.sh`                                                |
-| Ports, variables and folders can be changed                              | Done       | [Configuration](configuration.md), `test/config.test.ts`              |
-| Reverse proxies and HTTPS                                                | Done       | [HTTPS](https.md), `test/proxy.test.ts`                               |
-| No cloud, no paid services, no telemetry, works offline                  | Done       | The content policy blocks everything from outside                     |
-| Low memory and processor use                                             | Partly     | Light today. Will be measured with full data in 0.2 and before 1.0    |
-| Health checks                                                            | Done       | `docker/healthcheck.ts`                                               |
-| Not root                                                                 | Done       | `docker/smoke-test.sh`                                                |
-| Backup, restore and upgrade                                              | Done       | `test/backup.test.ts`, `test/migrate.test.ts`                         |
-| Guides for Unraid, Proxmox, TrueNAS, HexOS, Portainer, Synology and QNAP | Partly     | [Written](install.md), but not tried on real hardware                 |
-| Unraid template                                                          | Before 1.0 |                                                                       |
+| Requirement                                                              | Status     | Where                                                              |
+| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------ |
+| Images for AMD64 and ARM64                                               | Done       | Built and tested on both kinds of machine by `checks.yml`          |
+| Docker Compose file                                                      | Done       | `docker-compose.yml`                                               |
+| Published to GitHub's registry                                           | Done       | `publish.yml`. Test images today, and releases from 0.1.0          |
+| Data kept when a container is replaced                                   | Done       | `docker/smoke-test.sh`                                             |
+| Ports, variables and folders can be changed                              | Done       | [Configuration](configuration.md), `test/config.test.ts`           |
+| Reverse proxies and HTTPS                                                | Done       | [HTTPS](https.md), `test/proxy.test.ts`                            |
+| No cloud, no paid services, no telemetry, works offline                  | Done       | The content policy blocks everything from outside                  |
+| Low memory and processor use                                             | Partly     | Light today. Will be measured with full data in 0.2 and before 1.0 |
+| Health checks                                                            | Done       | `docker/healthcheck.ts`                                            |
+| Not root                                                                 | Done       | `docker/smoke-test.sh`                                             |
+| Backup, restore and upgrade                                              | Done       | `test/backup.test.ts`, `test/migrate.test.ts`                      |
+| Offline copies of a backup, downloaded in the browser                    | Done       | `test/backup.test.ts`, `e2e/server.spec.ts`                        |
+| Guides for Unraid, Proxmox, TrueNAS, HexOS, Portainer, Synology and QNAP | Partly     | [Written](install.md). Only Unraid has been tried on real hardware |
+| Logo and WebUI link in Unraid                                            | Done       | Labels in the `Dockerfile`, checked by `docker/smoke-test.sh`      |
+| Unraid template                                                          | Before 1.0 |                                                                    |
 
 ## 4. Assets
 
