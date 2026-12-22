@@ -63,8 +63,7 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.12"
-    },
-    "playwright-core": "1.63.0"
+    }
   },
   "allowScripts": {
     "better-sqlite3": false,
