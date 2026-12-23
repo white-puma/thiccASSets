@@ -186,6 +186,250 @@ export const auditPageSchema = z.object({
   nextBefore: z.string().nullable(),
 });
 
+// Locations ------------------------------------------------------------------
+
+export const LOCATION_TYPES = [
+  'property',
+  'building',
+  'floor',
+  'room',
+  'area',
+  'furniture',
+  'shelf',
+  'container',
+  'vehicle',
+  'other',
+] as const;
+export type LocationType = (typeof LOCATION_TYPES)[number];
+
+export const locationInputSchema = z.object({
+  name,
+  type: z.enum(LOCATION_TYPES).default('other'),
+  parentId: id.nullable().default(null),
+  description: z.string().trim().max(2000).default(''),
+});
+export type LocationInput = z.infer<typeof locationInputSchema>;
+export const updateLocationSchema = locationInputSchema.extend({ version: versionSchema });
+
+export const locationSchema = z.object({
+  id,
+  parentId: id.nullable(),
+  type: z.enum(LOCATION_TYPES),
+  name: z.string(),
+  description: z.string(),
+  /** Assets kept exactly here, without those in locations inside it. */
+  assetCount: z.number().int(),
+  version: z.number().int(),
+});
+export type Location = z.infer<typeof locationSchema>;
+
+// Categories, statuses and tags ----------------------------------------------
+
+export const categoryInputSchema = z.object({ name, parentId: id.nullable().default(null) });
+export type CategoryInput = z.infer<typeof categoryInputSchema>;
+export const updateCategorySchema = categoryInputSchema.extend({ version: versionSchema });
+export const categorySchema = z.object({
+  id,
+  parentId: id.nullable(),
+  name: z.string(),
+  assetCount: z.number().int(),
+  version: z.number().int(),
+});
+export type Category = z.infer<typeof categorySchema>;
+
+export const statusInputSchema = z.object({ name, isGone: z.boolean().default(false) });
+export type StatusInput = z.infer<typeof statusInputSchema>;
+export const updateStatusSchema = statusInputSchema.extend({ version: versionSchema });
+export const assetStatusSchema = z.object({
+  id,
+  name: z.string(),
+  isGone: z.boolean(),
+  assetCount: z.number().int(),
+  version: z.number().int(),
+});
+export type AssetStatus = z.infer<typeof assetStatusSchema>;
+
+export const tagSchema = z.object({ id, name: z.string(), assetCount: z.number().int() });
+export type Tag = z.infer<typeof tagSchema>;
+
+// Assets ---------------------------------------------------------------------
+
+export const CONDITIONS = ['new', 'good', 'fair', 'poor', 'broken'] as const;
+export type Condition = (typeof CONDITIONS)[number];
+export const TRACKING = ['single', 'quantity'] as const;
+export type Tracking = (typeof TRACKING)[number];
+
+const line = z.string().trim().max(120).default('');
+const longText = z.string().trim().max(10_000).default('');
+const day = z.iso.date().nullable().default(null);
+/** In the currency's smallest unit, such as cents, so that sums are exact. */
+const money = z.number().int().min(0).max(1_000_000_000_000).nullable().default(null);
+const amount = z.number().int().min(0).max(1_000_000_000);
+
+export const stockSchema = z.object({
+  /** Empty when nobody has said where it is. */
+  locationId: id.nullable().default(null),
+  quantity: amount.default(1),
+  /** The exact position, such as "behind the paint". */
+  spot: line,
+});
+export type Stock = z.infer<typeof stockSchema>;
+
+export const assetInputSchema = z.object({
+  name,
+  description: longText,
+  /** The number on a sticker, for people who use them. No two assets can share one. */
+  assetTag: z.string().trim().max(60).default(''),
+  categoryId: id.nullable().default(null),
+  /** Leave it out for the household's first status. */
+  statusId: id.nullable().default(null),
+  condition: z.enum(CONDITIONS).nullable().default(null),
+  manufacturer: line,
+  brand: line,
+  model: line,
+  serialNumber: line,
+  barcode: line,
+  tags: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
+  tracking: z.enum(TRACKING).default('single'),
+  unit: z.string().trim().max(20).default(''),
+  minQuantity: amount.nullable().default(null),
+  ownerId: id.nullable().default(null),
+  coOwnerIds: z.array(id).max(20).default([]),
+  /** Where one item belongs, which can differ from where it is now. */
+  homeLocationId: id.nullable().default(null),
+  /** Leave it out for the household's currency. */
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .default(null),
+  purchaseDate: day,
+  purchasePrice: money,
+  retailer: line,
+  currentValue: money,
+  replacementValue: money,
+  warrantyUntil: day,
+  disposedOn: day,
+  disposalValue: money,
+  notes: longText,
+});
+export type AssetInput = z.infer<typeof assetInputSchema>;
+
+/** A new asset also says where it is. Afterwards, moving it is a separate step. */
+export const createAssetSchema = assetInputSchema.extend({
+  stock: stockSchema.default({ locationId: null, quantity: 1, spot: '' }),
+});
+export type CreateAsset = z.infer<typeof createAssetSchema>;
+export const updateAssetSchema = assetInputSchema.extend({ version: versionSchema });
+
+export const assetSummarySchema = z.object({
+  id,
+  number: z.number().int(),
+  name: z.string(),
+  assetTag: z.string(),
+  brand: z.string(),
+  model: z.string(),
+  categoryId: id.nullable(),
+  statusId: id,
+  ownerId: id.nullable(),
+  tracking: z.enum(TRACKING),
+  unit: z.string(),
+  minQuantity: z.number().int().nullable(),
+  homeLocationId: id.nullable(),
+  stock: z.array(stockSchema),
+  archived: z.boolean(),
+  deletedAt: isoDate.nullable(),
+  version: z.number().int(),
+});
+export type AssetSummary = z.infer<typeof assetSummarySchema>;
+
+export const assetSchema = assetSummarySchema.extend({
+  description: z.string(),
+  condition: z.enum(CONDITIONS).nullable(),
+  manufacturer: z.string(),
+  serialNumber: z.string(),
+  barcode: z.string(),
+  tags: z.array(z.string()),
+  coOwnerIds: z.array(id),
+  currency: z.string(),
+  purchaseDate: z.string().nullable(),
+  purchasePrice: z.number().int().nullable(),
+  retailer: z.string(),
+  currentValue: z.number().int().nullable(),
+  replacementValue: z.number().int().nullable(),
+  warrantyUntil: z.string().nullable(),
+  disposedOn: z.string().nullable(),
+  disposalValue: z.number().int().nullable(),
+  notes: z.string(),
+  createdAt: isoDate,
+  updatedAt: isoDate,
+});
+export type Asset = z.infer<typeof assetSchema>;
+
+/** Which assets to list: the ones at home, the ones put aside, or one of the special groups. */
+export const ASSET_VIEWS = ['current', 'gone', 'archived', 'trash'] as const;
+export type AssetView = (typeof ASSET_VIEWS)[number];
+export const ASSET_SORTS = ['name', 'newest', 'updated', 'value', 'number'] as const;
+export type AssetSort = (typeof ASSET_SORTS)[number];
+
+/** Stands for "has none" in the location, category and owner filters. */
+export const NONE = 'none';
+
+const yesNo = z.enum(['true', 'false']).transform((value) => value === 'true');
+export const assetQuerySchema = z.object({
+  q: z.string().trim().max(200).default(''),
+  view: z.enum(ASSET_VIEWS).default('current'),
+  locationId: z.string().max(64).optional(),
+  /** Also what is in locations inside the chosen one. */
+  inside: yesNo.default(true),
+  categoryId: z.string().max(64).optional(),
+  statusId: id.optional(),
+  ownerId: z.string().max(64).optional(),
+  tag: z.string().max(40).optional(),
+  /** Only quantities at or below their minimum. */
+  low: yesNo.default(false),
+  sort: z.enum(ASSET_SORTS).default('name'),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type AssetQuery = z.infer<typeof assetQuerySchema>;
+export const assetPageSchema = z.object({
+  assets: z.array(assetSummarySchema),
+  total: z.number().int(),
+});
+
+export const moveAssetSchema = z.object({
+  /** Where it is taken from. Only needed for a quantity kept in several locations. */
+  from: id.nullable().optional(),
+  to: id.nullable(),
+  /** Leave it out to move everything. */
+  quantity: amount.min(1).nullable().default(null),
+  spot: line,
+  /** False for a short stay elsewhere: the asset still belongs where it did. */
+  makeHome: z.boolean().default(true),
+});
+export type MoveAsset = z.infer<typeof moveAssetSchema>;
+
+export const setStockSchema = z.object({
+  stock: z.array(stockSchema).min(1).max(200),
+  version: versionSchema,
+});
+
+export const bulkAssetsSchema = z.object({
+  ids: z.array(id).min(1).max(1000),
+  change: z.discriminatedUnion('action', [
+    z.object({ action: z.literal('move'), to: id.nullable(), makeHome: z.boolean().default(true) }),
+    z.object({ action: z.literal('status'), statusId: id }),
+    z.object({ action: z.literal('category'), categoryId: id.nullable() }),
+    z.object({ action: z.literal('owner'), ownerId: id.nullable() }),
+    z.object({ action: z.literal('archive') }),
+    z.object({ action: z.literal('unarchive') }),
+    z.object({ action: z.literal('trash') }),
+    z.object({ action: z.literal('restore') }),
+  ]),
+});
+export type BulkChange = z.infer<typeof bulkAssetsSchema>['change'];
+
 // System administration ------------------------------------------------------
 
 export const adminUserSchema = z.object({
@@ -212,7 +456,13 @@ export const adminHouseholdSchema = z.object({
   createdAt: isoDate,
 });
 
-export const BACKUP_KINDS = ['scheduled', 'manual', 'pre-upgrade', 'pre-restore'] as const;
+export const BACKUP_KINDS = [
+  'scheduled',
+  'manual',
+  'pre-upgrade',
+  'pre-restore',
+  'uploaded',
+] as const;
 export type BackupKind = (typeof BACKUP_KINDS)[number];
 
 export const backupSchema = z.object({
@@ -261,6 +511,10 @@ export const ERROR_CODES = [
   'last_system_admin',
   'has_account',
   'backup_invalid',
+  'no_space',
+  'tag_taken',
+  'inside_itself',
+  'last_status',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

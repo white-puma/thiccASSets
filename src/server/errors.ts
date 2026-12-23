@@ -16,7 +16,11 @@ const STATUS: Record<ErrorCode, number> = {
   last_household_admin: 409,
   last_system_admin: 409,
   has_account: 409,
+  tag_taken: 409,
+  inside_itself: 409,
+  last_status: 409,
   backup_invalid: 422,
+  no_space: 507,
   rate_limited: 429,
   internal: 500,
 };
@@ -37,5 +41,8 @@ export class AppError extends Error {
 }
 
 export const notFound = (what: string) => new AppError('not_found', `${what} was not found.`);
+/** For a record that another record points to, but that is not in this household. */
+export const unknownReference = (field: string) =>
+  new AppError('validation', 'That choice does not exist.', { [field]: 'Does not exist' });
 export const staleVersion = () =>
   new AppError('conflict', 'Somebody else changed this since you opened it.');

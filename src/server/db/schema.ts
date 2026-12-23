@@ -1,8 +1,25 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  type AnySQLiteColumn,
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 import type { Role } from '../../shared/access.ts';
-import type { DateFormat, HouseholdSettings, Theme, TimeFormat } from '../../shared/schemas.ts';
+import type {
+  Condition,
+  DateFormat,
+  HouseholdSettings,
+  LocationType,
+  Theme,
+  TimeFormat,
+  Tracking,
+} from '../../shared/schemas.ts';
 
 // UUIDv7 values sort by creation time, which keeps indexes compact and paging simple.
 const primaryId = () =>
@@ -117,6 +134,8 @@ export const household = sqliteTable('household', {
   measurementSystem: text('measurement_system')
     .$type<HouseholdSettings['measurementSystem']>()
     .notNull(),
+  /** Numbers are never used twice, even after an asset is deleted for good. */
+  nextAssetNumber: integer('next_asset_number').notNull().default(1),
   version: integer('version').notNull().default(1),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -207,7 +226,201 @@ export const auditLog = sqliteTable(
     detail: text('detail', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index('audit_log_household_idx').on(t.householdId, t.id)],
+  (t) => [
+    index('audit_log_household_idx').on(t.householdId, t.id),
+    index('audit_log_target_idx').on(t.householdId, t.targetId, t.id),
+  ],
+);
+
+// Locations and assets -------------------------------------------------------
+
+/** One tree for everything from a property down to a box on a shelf, as deep as people like. */
+export const location = sqliteTable(
+  'location',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id').references((): AnySQLiteColumn => location.id),
+    type: text('type').$type<LocationType>().notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('location_household_idx').on(t.householdId),
+    index('location_parent_idx').on(t.parentId),
+  ],
+);
+
+/** A category, or a subcategory when it has a parent. There are only these two levels. */
+export const category = sqliteTable(
+  'category',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    parentId: text('parent_id').references((): AnySQLiteColumn => category.id),
+    name: text('name').notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('category_household_idx').on(t.householdId),
+    index('category_parent_idx').on(t.parentId),
+  ],
+);
+
+/** Every household has at least one. The first is what a new asset gets. */
+export const status = sqliteTable(
+  'status',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Sold, donated, thrown away: the household no longer has it. */
+    isGone: integer('is_gone', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('status_household_idx').on(t.householdId, t.position)],
+);
+
+export const asset = sqliteTable(
+  'asset',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    assetTag: text('asset_tag').notNull().default(''),
+    categoryId: text('category_id').references(() => category.id),
+    statusId: text('status_id')
+      .notNull()
+      .references(() => status.id),
+    condition: text('condition').$type<Condition>(),
+    manufacturer: text('manufacturer').notNull().default(''),
+    brand: text('brand').notNull().default(''),
+    model: text('model').notNull().default(''),
+    serialNumber: text('serial_number').notNull().default(''),
+    barcode: text('barcode').notNull().default(''),
+    tracking: text('tracking').$type<Tracking>().notNull().default('single'),
+    unit: text('unit').notNull().default(''),
+    minQuantity: integer('min_quantity'),
+    ownerId: text('owner_id').references(() => person.id, { onDelete: 'set null' }),
+    /** Where one item belongs. Where it is now is in `stock`, and the two can differ. */
+    homeLocationId: text('home_location_id').references(() => location.id),
+    // Money is stored in the currency's smallest unit, such as cents.
+    currency: text('currency').notNull(),
+    purchaseDate: text('purchase_date'),
+    purchasePrice: integer('purchase_price'),
+    retailer: text('retailer').notNull().default(''),
+    currentValue: integer('current_value'),
+    replacementValue: integer('replacement_value'),
+    warrantyUntil: text('warranty_until'),
+    disposedOn: text('disposed_on'),
+    disposalValue: integer('disposal_value'),
+    notes: text('notes').notNull().default(''),
+    /** The asset's own words without capitals or accents, written with every change. */
+    searchText: text('search_text').notNull(),
+    archivedAt: timestamp('archived_at'),
+    /** Set while the asset is in the trash. */
+    deletedAt: timestamp('deleted_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('asset_number_idx').on(t.householdId, t.number),
+    uniqueIndex('asset_tag_idx').on(t.householdId, t.assetTag).where(sql`${t.assetTag} <> ''`),
+    index('asset_category_idx').on(t.categoryId),
+    index('asset_status_idx').on(t.statusId),
+    index('asset_owner_idx').on(t.ownerId),
+    index('asset_home_idx').on(t.homeLocationId),
+    index('asset_deleted_idx').on(t.deletedAt),
+    check('asset_tracking_check', sql`${t.tracking} in ('single', 'quantity')`),
+  ],
+);
+
+/**
+ * Where an asset is, and how many of it are there. One item has exactly one row. A quantity can
+ * be spread over several, and a row with nothing left still says where it is kept.
+ */
+export const stock = sqliteTable(
+  'stock',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    /** Empty when nobody has said where it is. */
+    locationId: text('location_id').references(() => location.id),
+    quantity: integer('quantity').notNull(),
+    /** The exact position, such as "behind the paint". */
+    spot: text('spot').notNull().default(''),
+  },
+  (t) => [
+    uniqueIndex('stock_asset_location_idx').on(t.assetId, t.locationId),
+    index('stock_location_idx').on(t.locationId),
+    check('stock_quantity_check', sql`${t.quantity} >= 0`),
+  ],
+);
+
+/** People who own an asset together with its main owner. */
+export const coOwner = sqliteTable(
+  'co_owner',
+  {
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    personId: text('person_id')
+      .notNull()
+      .references(() => person.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.assetId, t.personId] }),
+    index('co_owner_person_idx').on(t.personId),
+  ],
+);
+
+export const tag = sqliteTable(
+  'tag',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+  },
+  (t) => [uniqueIndex('tag_name_idx').on(t.householdId, sql`lower(${t.name})`)],
+);
+
+export const tagging = sqliteTable(
+  'tagging',
+  {
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    tagId: text('tag_id')
+      .notNull()
+      .references(() => tag.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.assetId, t.tagId] }), index('tagging_tag_idx').on(t.tagId)],
 );
 
 /** Recurring background work. The next run time lives here, so a restart loses nothing. */
