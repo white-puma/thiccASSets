@@ -1,0 +1,320 @@
+import { and, asc, count, eq, isNull, max, notExists, sql } from 'drizzle-orm';
+import type {
+  AssetStatus,
+  Category,
+  CategoryInput,
+  StatusInput,
+  Tag,
+} from '../../shared/schemas.ts';
+import { fold } from '../../shared/text.ts';
+import type { Db, Tx } from '../db/client.ts';
+import { asset, category, household, status, tag, tagging } from '../db/schema.ts';
+import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
+import { type Actor, recordAudit } from './audit.ts';
+import { byName } from './locations.ts';
+
+/*
+ * The lists that assets choose from: categories, statuses and tags. Every household starts with
+ * these and can change all of them.
+ */
+const STATUSES: StatusInput[] = [
+  { name: 'In use', isGone: false },
+  { name: 'Stored away', isGone: false },
+  { name: 'On order', isGone: false },
+  { name: 'Needs repair', isGone: false },
+  { name: 'Missing', isGone: false },
+  { name: 'Sold', isGone: true },
+  { name: 'Given away', isGone: true },
+  { name: 'Thrown away', isGone: true },
+];
+const CATEGORIES: Record<string, string[]> = {
+  Appliances: ['Kitchen appliances', 'Laundry and cleaning', 'Heating and cooling'],
+  Clothing: [],
+  Consumables: ['Batteries', 'Cleaning supplies', 'Filters and spare parts'],
+  Documents: [],
+  Electronics: ['Audio and video', 'Cameras', 'Computers', 'Networking', 'Phones and tablets'],
+  Furniture: [],
+  'Garden and outdoors': [],
+  'Jewellery and valuables': [],
+  'Kitchen and dining': [],
+  'Sports and hobbies': [],
+  Tools: ['Garden tools', 'Hand tools', 'Power tools'],
+  'Toys and games': [],
+  Vehicles: [],
+};
+
+export function addDefaultLists(tx: Tx, householdId: string): void {
+  tx.insert(status)
+    .values(STATUSES.map((item, position) => ({ ...item, position, householdId })))
+    .run();
+  for (const [name, children] of Object.entries(CATEGORIES)) {
+    const parent = tx.insert(category).values({ householdId, name }).returning().get();
+    for (const child of children) {
+      tx.insert(category).values({ householdId, name: child, parentId: parent.id }).run();
+    }
+  }
+}
+
+/** Households from version 0.1 have no lists yet. A household always keeps at least one status. */
+export function addMissingLists(db: Db): void {
+  db.transaction((tx) => {
+    const without = tx
+      .select({ id: household.id })
+      .from(household)
+      .where(notExists(tx.select().from(status).where(eq(status.householdId, household.id))))
+      .all();
+    for (const { id } of without) addDefaultLists(tx, id);
+  });
+}
+
+/** How many assets use each value of a column, leaving out the trash. */
+function usage(
+  tx: Tx,
+  householdId: string,
+  column: typeof asset.categoryId | typeof asset.statusId,
+) {
+  return new Map(
+    tx
+      .select({ id: column, n: count() })
+      .from(asset)
+      .where(and(eq(asset.householdId, householdId), isNull(asset.deletedAt)))
+      .groupBy(column)
+      .all()
+      .map(({ id, n }) => [id, n]),
+  );
+}
+
+// Categories -----------------------------------------------------------------
+
+export function listCategories(db: Tx, householdId: string): Category[] {
+  const counts = usage(db, householdId, asset.categoryId);
+  return db
+    .select()
+    .from(category)
+    .where(eq(category.householdId, householdId))
+    .all()
+    .map(({ id, parentId, name, version }) => ({
+      id,
+      parentId,
+      name,
+      version,
+      assetCount: counts.get(id) ?? 0,
+    }))
+    .toSorted(byName);
+}
+
+function getCategory(tx: Tx, householdId: string, categoryId: string): Category {
+  const found = listCategories(tx, householdId).find((c) => c.id === categoryId);
+  if (!found) throw notFound('That category');
+  return found;
+}
+
+/** A parent has to be a category of this household that is not a subcategory itself. */
+function assertParent(tx: Tx, householdId: string, parentId: string | null, own?: string): void {
+  if (parentId === null) return;
+  const all = listCategories(tx, householdId);
+  const parent = all.find((c) => c.id === parentId);
+  if (!parent || parent.parentId !== null) throw unknownReference('parentId');
+  if (own && (parentId === own || all.some((c) => c.parentId === own))) {
+    throw new AppError('inside_itself', 'A category with subcategories has to stay at the top.', {
+      parentId: 'inside_itself',
+    });
+  }
+}
+
+export function createCategory(
+  db: Db,
+  actor: Actor,
+  householdId: string,
+  input: CategoryInput,
+): Category {
+  return db.transaction((tx) => {
+    assertParent(tx, householdId, input.parentId);
+    const { id, name } = tx
+      .insert(category)
+      .values({ ...input, householdId })
+      .returning()
+      .get();
+    const target = { type: 'category', id, name };
+    recordAudit(tx, { householdId, actor, action: 'category.created', target });
+    return getCategory(tx, householdId, id);
+  });
+}
+
+export function updateCategory(
+  db: Db,
+  actor: Actor,
+  householdId: string,
+  categoryId: string,
+  input: CategoryInput & { version: number },
+): Category {
+  return db.transaction((tx) => {
+    const before = getCategory(tx, householdId, categoryId);
+    if (before.version !== input.version) throw staleVersion();
+    if (input.parentId !== before.parentId) {
+      assertParent(tx, householdId, input.parentId, categoryId);
+    }
+    tx.update(category)
+      .set({ ...input, version: input.version + 1 })
+      .where(eq(category.id, categoryId))
+      .run();
+    const target = { type: 'category', id: categoryId, name: input.name };
+    recordAudit(tx, { householdId, actor, action: 'category.updated', target });
+    return getCategory(tx, householdId, categoryId);
+  });
+}
+
+/** Its assets go to the category above it, if there is one. Its subcategories move to the top. */
+export function deleteCategory(
+  db: Db,
+  actor: Actor,
+  householdId: string,
+  categoryId: string,
+): void {
+  db.transaction((tx) => {
+    const { parentId, name } = getCategory(tx, householdId, categoryId);
+    tx.update(asset).set({ categoryId: parentId }).where(eq(asset.categoryId, categoryId)).run();
+    tx.update(category).set({ parentId: null }).where(eq(category.parentId, categoryId)).run();
+    tx.delete(category).where(eq(category.id, categoryId)).run();
+    const target = { type: 'category', id: categoryId, name };
+    recordAudit(tx, { householdId, actor, action: 'category.deleted', target });
+  });
+}
+
+// Statuses -------------------------------------------------------------------
+
+export function listStatuses(db: Tx, householdId: string): AssetStatus[] {
+  const counts = usage(db, householdId, asset.statusId);
+  return db
+    .select()
+    .from(status)
+    .where(eq(status.householdId, householdId))
+    .orderBy(asc(status.position), asc(status.id))
+    .all()
+    .map(({ id, name, isGone, version }) => ({
+      id,
+      name,
+      isGone,
+      version,
+      assetCount: counts.get(id) ?? 0,
+    }));
+}
+
+function getStatus(tx: Tx, householdId: string, statusId: string): AssetStatus {
+  const found = listStatuses(tx, householdId).find((s) => s.id === statusId);
+  if (!found) throw notFound('That status');
+  return found;
+}
+
+export function createStatus(
+  db: Db,
+  actor: Actor,
+  householdId: string,
+  input: StatusInput,
+): AssetStatus {
+  return db.transaction((tx) => {
+    const last = tx
+      .select({ position: max(status.position) })
+      .from(status)
+      .where(eq(status.householdId, householdId))
+      .get();
+    const { id, name } = tx
+      .insert(status)
+      .values({ ...input, householdId, position: (last?.position ?? -1) + 1 })
+      .returning()
+      .get();
+    const target = { type: 'status', id, name };
+    recordAudit(tx, { householdId, actor, action: 'status.created', target });
+    return getStatus(tx, householdId, id);
+  });
+}
+
+export function updateStatus(
+  db: Db,
+  actor: Actor,
+  householdId: string,
+  statusId: string,
+  input: StatusInput & { version: number },
+): AssetStatus {
+  return db.transaction((tx) => {
+    const before = getStatus(tx, householdId, statusId);
+    if (before.version !== input.version) throw staleVersion();
+    tx.update(status)
+      .set({ ...input, version: input.version + 1 })
+      .where(eq(status.id, statusId))
+      .run();
+    const target = { type: 'status', id: statusId, name: input.name };
+    recordAudit(tx, { householdId, actor, action: 'status.updated', target });
+    return getStatus(tx, householdId, statusId);
+  });
+}
+
+/** Assets that had it get `replaceWith`, or the first one left. */
+export function deleteStatus(
+  db: Db,
+  actor: Actor,
+  householdId: string,
+  statusId: string,
+  replaceWith?: string,
+): void {
+  db.transaction((tx) => {
+    const { name } = getStatus(tx, householdId, statusId);
+    const others = listStatuses(tx, householdId).filter((s) => s.id !== statusId);
+    if (others.length === 0) {
+      throw new AppError('last_status', 'A household needs at least one status.');
+    }
+    const next = replaceWith ? others.find((s) => s.id === replaceWith) : others[0];
+    if (!next) throw unknownReference('replaceWith');
+    tx.update(asset).set({ statusId: next.id }).where(eq(asset.statusId, statusId)).run();
+    tx.delete(status).where(eq(status.id, statusId)).run();
+    recordAudit(tx, {
+      householdId,
+      actor,
+      action: 'status.deleted',
+      target: { type: 'status', id: statusId, name },
+      detail: { replacedWith: next.name },
+    });
+  });
+}
+
+// Tags -----------------------------------------------------------------------
+
+export function listTags(db: Tx, householdId: string): Tag[] {
+  return db
+    .select({ id: tag.id, name: tag.name, assetCount: count(asset.id) })
+    .from(tag)
+    .leftJoin(tagging, eq(tagging.tagId, tag.id))
+    .leftJoin(asset, and(eq(asset.id, tagging.assetId), isNull(asset.deletedAt)))
+    .where(eq(tag.householdId, householdId))
+    .groupBy(tag.id)
+    .all()
+    .toSorted(byName);
+}
+
+/** Tags appear when somebody first types them and go away with the last asset that has them. */
+export function setTags(tx: Tx, householdId: string, assetId: string, names: string[]): void {
+  const existing = new Map(listTags(tx, householdId).map((t) => [fold(t.name), t.id]));
+  const wanted = new Set<string>();
+  for (const name of names) {
+    let id = existing.get(fold(name));
+    if (!id) {
+      id = tx.insert(tag).values({ householdId, name }).returning().get().id;
+      existing.set(fold(name), id);
+    }
+    wanted.add(id);
+  }
+  tx.delete(tagging).where(eq(tagging.assetId, assetId)).run();
+  for (const tagId of wanted) tx.insert(tagging).values({ assetId, tagId }).run();
+  removeUnusedTags(tx, householdId);
+}
+
+export function removeUnusedTags(tx: Tx, householdId: string): void {
+  tx.delete(tag)
+    .where(
+      and(
+        eq(tag.householdId, householdId),
+        sql`${tag.id} not in (select ${tagging.tagId} from ${tagging})`,
+      ),
+    )
+    .run();
+}

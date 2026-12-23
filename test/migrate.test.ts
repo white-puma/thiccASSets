@@ -46,6 +46,36 @@ test('upgrading backs up first, then keeps every record', async () => {
   await expect(server.boot()).rejects.toThrow(/newer version/);
 });
 
+test('a household from version 0.1 gets the lists that assets need', async () => {
+  const dir = tempDir();
+  const config = testConfig(dir);
+  const sqlite = openSqlite(config.paths.database);
+  applyMigrations(
+    sqlite,
+    loadMigrations('migrations').filter((m) => m.tag === '0000_foundation'),
+  );
+  sqlite.exec(`insert into household (id, name, currency, time_zone, date_format, time_format,
+    measurement_system, created_at, updated_at)
+    values ('old', 'Peach Street', 'AUD', 'Australia/Sydney', 'dd/MM/yyyy', '12h', 'metric', 1, 1)`);
+  sqlite.close();
+
+  const server = await TestServer.start({}, dir);
+  const count = (table: string) =>
+    server.running.db.$client
+      .prepare(`select count(*) from ${table} where household_id = 'old'`)
+      .pluck()
+      .get();
+  expect(server.running.db.$client.prepare('select name from household').pluck().all()).toEqual([
+    'Peach Street',
+  ]);
+  const before = [count('status'), count('category')];
+  expect(before[0]).toBeGreaterThan(3);
+  expect(before[1]).toBeGreaterThan(10);
+  await server.reboot();
+  expect([count('status'), count('category')]).toEqual(before);
+  expect((await listBackups(config)).map((b) => b.kind)).toEqual(['pre-upgrade']);
+});
+
 test('a failing migration leaves the last good version', () => {
   const sqlite = openSqlite(join(tempDir(), 'db.sqlite'));
   applyMigrations(sqlite, loadMigrations('migrations'));

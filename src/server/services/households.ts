@@ -6,9 +6,10 @@ import type { Db, Tx } from '../db/client.ts';
 import { household, membership, person, user } from '../db/schema.ts';
 import { AppError, notFound, staleVersion } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
+import { addDefaultLists } from './lists.ts';
 
 export function toHousehold(row: typeof household.$inferSelect): Household {
-  const { updatedAt: _, createdAt, ...rest } = row;
+  const { updatedAt: _, nextAssetNumber: __, createdAt, ...rest } = row;
   return { ...rest, createdAt: createdAt.toISOString() };
 }
 
@@ -78,6 +79,7 @@ export function createHousehold(
 ): Household {
   const row = tx.insert(household).values(settings).returning().get();
   addMember(tx, { householdId: row.id, member: owner, role: 'household_admin' });
+  addDefaultLists(tx, row.id);
   recordAudit(tx, {
     householdId: row.id,
     actor: owner,

@@ -26,10 +26,13 @@ import { createInvitation, listInvitations, revokeInvitation } from '../../servi
 import { createPerson, deletePerson, listPeople, updatePerson } from '../../services/people.ts';
 import { currentHousehold, currentSession } from '../access.ts';
 import type { AppDeps } from '../app.ts';
-import { type Api, idParam, noContent } from './types.ts';
-
-const base = '/households/:householdId';
-const params = z.object({ householdId: idParam });
+import {
+  type Api,
+  HOUSEHOLD as base,
+  idParam,
+  noContent,
+  householdParams as params,
+} from './types.ts';
 
 /** Everything inside one household. The access check has already matched the path to the user. */
 export function householdRoutes(api: Api, { db }: AppDeps): void {

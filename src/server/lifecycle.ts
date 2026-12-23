@@ -16,8 +16,10 @@ import {
   type Scheduler,
 } from './scheduler/scheduler.ts';
 import { deleteExpiredAccess } from './services/accounts.ts';
+import { emptyOldTrash } from './services/assets.ts';
 import { recordAudit } from './services/audit.ts';
 import { deleteExpiredInvitations } from './services/invitations.ts';
+import { addMissingLists } from './services/lists.ts';
 
 export interface Running {
   app: FastifyInstance;
@@ -36,7 +38,7 @@ async function restoreIfRequested(config: Config, log: Logger): Promise<((db: Db
     // Nothing is lost if the wrong backup was picked: today's data becomes a backup too.
     const current = openSqlite(config.paths.database);
     try {
-      if (hasData(current)) await createBackup(config, current, 'pre-restore');
+      if (hasData(current)) await createBackup(config, current, 'pre-restore', request.name);
     } finally {
       current.close();
     }
@@ -103,6 +105,7 @@ export async function start(
   const config = loadConfig();
   const db = await openDatabase(config, log);
   afterRestore?.(db);
+  addMissingLists(db);
 
   const scheduler = createScheduler(
     db,
@@ -124,6 +127,7 @@ export async function start(
         run: () => {
           deleteExpiredAccess(db, new Date());
           deleteExpiredInvitations(db, new Date());
+          emptyOldTrash(db, new Date());
         },
       },
     ],

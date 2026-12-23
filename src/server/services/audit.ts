@@ -36,6 +36,8 @@ export function listAudit(
   db: Db,
   householdId: string | null,
   page: { before?: string | undefined; limit: number },
+  /** Only what happened to this one record. */
+  targetId?: string,
 ): { entries: AuditEntry[]; nextBefore: string | null } {
   const rows = db
     .select()
@@ -43,6 +45,7 @@ export function listAudit(
     .where(
       and(
         householdId === null ? isNull(auditLog.householdId) : eq(auditLog.householdId, householdId),
+        targetId ? eq(auditLog.targetId, targetId) : undefined,
         page.before ? lt(auditLog.id, page.before) : undefined,
       ),
     )

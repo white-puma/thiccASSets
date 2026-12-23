@@ -22,3 +22,7 @@ export const noContent = z.null().describe('Done');
 
 /** For routes that check a password or a secret link: slows down guessing. */
 export const STRICT_LIMIT = { max: 10, timeWindow: '5 minutes' } as const;
+
+/** Where everything of one household lives. */
+export const HOUSEHOLD = '/households/:householdId';
+export const householdParams = z.object({ householdId: idParam });

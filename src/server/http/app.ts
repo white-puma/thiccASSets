@@ -22,7 +22,9 @@ import { currentSession, registerAccessControl, requestInfo } from './access.ts'
 import { isNearestProxy } from './proxy.ts';
 import { accountRoutes } from './routes/account.ts';
 import { adminRoutes } from './routes/admin.ts';
+import { assetRoutes } from './routes/assets.ts';
 import { householdRoutes } from './routes/households.ts';
+import { locationRoutes } from './routes/locations.ts';
 import { publicRoutes } from './routes/public.ts';
 
 export interface AppDeps {
@@ -154,6 +156,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       publicRoutes(typed, deps);
       accountRoutes(typed, deps);
       householdRoutes(typed, deps);
+      locationRoutes(typed, deps);
+      assetRoutes(typed, deps);
       adminRoutes(typed, deps);
     },
     { prefix: '/api/v1' },
