@@ -185,6 +185,84 @@ test('downloading a backup takes an administrator, their password and a short-li
   expect((await admin.get(link)).status).toBe(404);
 });
 
+const upload = (client: Client, body: Buffer, type = 'application/gzip') =>
+  client.call('POST', '/admin/backups/upload', { body, headers: { 'content-type': type } });
+
+test('a downloaded backup is uploaded to a new server and restored there', async () => {
+  const old = await TestServer.start();
+  const { admin, householdId } = await old.setUp();
+  await admin.post(`/households/${householdId}/people`, { name: 'Grandpa' });
+  const made = (await admin.post('/admin/backups')).body;
+  const file = readFileSync(join(old.config.paths.backups, made.name));
+
+  const fresh = await TestServer.start({ BACKUP_KEEP: '1' });
+  const { admin: temporary } = await fresh.setUp({ name: 'Temporary' });
+  const { status, body } = await upload(temporary, file);
+  expect(status).toBe(201);
+  expect(body).toMatchObject({ kind: 'uploaded', createdAt: made.createdAt });
+  expect((await temporary.get('/admin/activity')).body.entries[0]).toMatchObject({
+    action: 'backup.uploaded',
+    targetName: body.name,
+  });
+  // Uploading it again changes nothing, and cleaning up never removes it.
+  expect((await upload(temporary, file)).body.name).toBe(body.name);
+  await createBackup(fresh.config, fresh.running.db.$client, 'scheduled');
+  await createBackup(fresh.config, fresh.running.db.$client, 'scheduled');
+  expect((await listBackups(fresh.config)).map((b) => b.kind)).toEqual(['scheduled', 'uploaded']);
+
+  expect((await temporary.post(`/admin/backups/${body.name}/restore`)).status).toBe(202);
+  await fresh.reboot();
+  const client = fresh.client();
+  await client.signIn('alex@example.com');
+  expect(await names(client, householdId)).toEqual(['Alex', 'Grandpa']);
+});
+
+test('an upload that is not a good backup leaves nothing behind', async () => {
+  const server = await TestServer.start();
+  const { admin, householdId } = await server.setUp();
+  const { name } = (await admin.post('/admin/backups')).body;
+  const good = readFileSync(join(server.config.paths.backups, name));
+
+  for (const bad of [Buffer.from('not a backup'), Buffer.alloc(0), good.subarray(0, -2000)]) {
+    expect((await upload(admin, bad)).body.error.code).toBe('backup_invalid');
+  }
+  // An archive that tries to write outside its folder, or that holds something else.
+  const work = tempDir();
+  writeFileSync(join(work, 'evil.txt'), 'x');
+  const evil = join(work, 'evil.tar.gz');
+  await tar.create({ gzip: true, cwd: work, file: evil, prefix: '../..', preservePaths: true }, [
+    'evil.txt',
+  ]);
+  expect((await upload(admin, readFileSync(evil))).body.error.code).toBe('backup_invalid');
+  expect((await upload(admin, good, 'text/plain')).status).toBe(400);
+  expect((await upload(admin, good, 'image/png')).status).toBe(415);
+  const huge = { 'content-type': 'application/gzip', 'content-length': '999999999999999' };
+  const tooBig = await admin.call('POST', '/admin/backups/upload', { body: good, headers: huge });
+  expect(tooBig.body.error.code).toBe('no_space');
+
+  const sam = await server.addMember(admin, householdId, 'household_admin', 'Sam');
+  expect((await upload(sam, good)).status).toBe(403);
+  expect(readdirSync(server.config.paths.backups)).toEqual([name]);
+  expect(readdirSync(server.dir).filter((f) => f.startsWith('.'))).toEqual([]);
+});
+
+test('the oldest backup of its kind can still be restored', async () => {
+  const server = await TestServer.start();
+  const { admin, householdId } = await server.setUp();
+  const sqlite = server.running.db.$client;
+  const oldest = (await createBackup(server.config, sqlite, 'pre-restore')).name;
+  await admin.post(`/households/${householdId}/people`, { name: 'Added later' });
+  await createBackup(server.config, sqlite, 'pre-restore');
+  await createBackup(server.config, sqlite, 'pre-restore');
+
+  // Restoring makes a fourth, and only three are kept.
+  expect((await admin.post(`/admin/backups/${oldest}/restore`)).status).toBe(202);
+  await server.reboot();
+  const client = server.client();
+  await client.signIn('alex@example.com');
+  expect(await names(client, householdId)).toEqual(['Alex']);
+});
+
 test('the interface lists and deletes backups', async () => {
   const server = await TestServer.start();
   const { admin } = await server.setUp();

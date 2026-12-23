@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import {
   chmod,
   copyFile,
@@ -10,10 +10,12 @@ import {
   rename,
   rm,
   stat,
+  statfs,
   symlink,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import Database from 'better-sqlite3';
 import * as tar from 'tar';
@@ -30,8 +32,8 @@ import { AppError } from '../errors.ts';
  *   secret.key         the key that signs sessions
  *   files/             everything people uploaded
  *
- * It holds every household's data and password hashes, so it is a system file. It is never
- * offered for download in the interface.
+ * It holds every household's data and password hashes, so it is a system file. Downloading one
+ * takes a server administrator and their password.
  */
 const FORMAT = 1;
 const NAME = /^thiccassets-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3})Z-([a-z-]+)\.tar\.gz$/;
@@ -47,11 +49,14 @@ const manifestSchema = z.object({
 });
 export type Manifest = z.infer<typeof manifestSchema>;
 
-/** How many of each automatic kind to keep. Backups people make by hand are never removed. */
+/** How many of each automatic kind to keep. What people make or upload is never removed. */
 function keepCount(kind: BackupKind, config: Config): number {
   if (kind === 'scheduled') return config.backup.keep;
-  return kind === 'manual' ? Number.POSITIVE_INFINITY : 3;
+  return kind === 'manual' || kind === 'uploaded' ? Number.POSITIVE_INFINITY : 3;
 }
+
+const fileName = (createdAt: string, kind: BackupKind) =>
+  `thiccassets-${createdAt.slice(0, -1).replaceAll(/[:.]/g, '-')}Z-${kind}.tar.gz`;
 
 function parseName(name: string): { kind: BackupKind; createdAt: string } | null {
   const match = NAME.exec(name);
@@ -101,10 +106,12 @@ export async function createBackup(
   config: Config,
   sqlite: Database.Database,
   kind: BackupKind,
+  /** A backup that is about to be restored, and so must not be cleaned up now. */
+  keep?: string,
 ): Promise<Backup> {
   const { backups, files, secret } = config.paths;
   const createdAt = new Date().toISOString();
-  const name = `thiccassets-${createdAt.slice(0, -1).replaceAll(/[:.]/g, '-')}Z-${kind}.tar.gz`;
+  const name = fileName(createdAt, kind);
   const work = await mkdtemp(join(backups, '.tmp-'));
   try {
     const database = join(work, 'database.sqlite');
@@ -135,15 +142,17 @@ export async function createBackup(
   } finally {
     await rm(work, { recursive: true, force: true });
   }
-  await pruneBackups(config);
+  await pruneBackups(config, keep);
   return findBackup(config, name);
 }
 
-export async function pruneBackups(config: Config): Promise<void> {
+async function pruneBackups(config: Config, keep?: string): Promise<void> {
   const all = await listBackups(config);
   for (const kind of BACKUP_KINDS) {
     const old = all.filter((b) => b.kind === kind).slice(keepCount(kind, config));
-    for (const { name } of old) await rm(join(config.paths.backups, name), { force: true });
+    for (const { name } of old) {
+      if (name !== keep) await rm(join(config.paths.backups, name), { force: true });
+    }
   }
 }
 
@@ -157,14 +166,19 @@ export async function openBackup(config: Config, name: string) {
   return { sizeBytes, stream: createReadStream(join(config.paths.backups, name)) };
 }
 
+const invalid = (message: string, cause?: unknown) =>
+  Object.assign(new AppError('backup_invalid', message), { cause });
+const noSpace = (cause?: unknown) =>
+  Object.assign(new AppError('no_space', 'The server has too little free space.'), { cause });
+const isDiskFull = (error: unknown) =>
+  ['ENOSPC', 'EDQUOT'].includes((error as NodeJS.ErrnoException).code ?? '');
+
 /** Unpacks a backup into `into` and proves it can be used, without touching live data. */
-async function unpack(config: Config, name: string, into: string): Promise<Manifest> {
-  const invalid = (message: string, cause?: unknown) =>
-    Object.assign(new AppError('backup_invalid', message), { cause });
+async function unpack(config: Config, file: string, into: string): Promise<Manifest> {
   await mkdir(into, { recursive: true });
   try {
     await tar.extract({
-      file: join(config.paths.backups, name),
+      file,
       cwd: into,
       strict: true,
       filter: (path, entry) => {
@@ -175,6 +189,7 @@ async function unpack(config: Config, name: string, into: string): Promise<Manif
       },
     });
   } catch (cause) {
+    if (isDiskFull(cause)) throw noSpace(cause);
     throw invalid('This backup file is damaged and cannot be opened.', cause);
   }
 
@@ -205,6 +220,45 @@ async function unpack(config: Config, name: string, into: string): Promise<Manif
   return manifest;
 }
 
+/** Room for new backups, in bytes. */
+export async function freeSpace(config: Config): Promise<number> {
+  const { bavail, bsize } = await statfs(config.paths.backups);
+  return bavail * bsize;
+}
+
+/**
+ * Takes in a backup file from another device. It joins the list only once it has proved to be
+ * complete. What it is called does not matter: its own manifest says when it was made.
+ */
+export async function receiveBackup(
+  config: Config,
+  body: Readable,
+  expectedBytes: number,
+): Promise<Backup> {
+  const { backups, data } = config.paths;
+  if (expectedBytes > (await freeSpace(config))) throw noSpace();
+  const work = await mkdtemp(join(backups, '.tmp-'));
+  const check = await mkdtemp(join(data, '.check-'));
+  try {
+    const file = join(work, 'upload.tar.gz');
+    try {
+      await pipeline(body, createWriteStream(file, { mode: 0o600 }));
+    } catch (error) {
+      if (isDiskFull(error)) throw noSpace(error);
+      throw error;
+    }
+    const manifest = await unpack(config, file, check);
+    const made = new Date(manifest.createdAt);
+    if (Number.isNaN(made.getTime())) throw invalid('This backup does not say when it was made.');
+    const name = fileName(made.toISOString(), 'uploaded');
+    await rename(file, join(backups, name));
+    return findBackup(config, name);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+    await rm(check, { recursive: true, force: true });
+  }
+}
+
 const restoreRequestSchema = z.object({
   name: z.string().regex(NAME),
   requestedBy: z.string(),
@@ -219,7 +273,7 @@ export async function requestRestore(config: Config, request: RestoreRequest): P
   const { name } = await findBackup(config, request.name);
   const work = await mkdtemp(join(config.paths.data, '.check-'));
   try {
-    const manifest = await unpack(config, name, work);
+    const manifest = await unpack(config, join(config.paths.backups, name), work);
     const note: RestoreRequest = { name, requestedBy: request.requestedBy };
     await writeFile(config.paths.restoreRequest, JSON.stringify(note), { mode: 0o600 });
     return manifest;
@@ -258,7 +312,8 @@ export async function applyRestore(config: Config, request: RestoreRequest): Pro
   ];
   const done: typeof swaps = [];
   try {
-    const manifest = await unpack(config, request.name, incoming);
+    const file = join(config.paths.backups, request.name);
+    const manifest = await unpack(config, file, incoming);
     await mkdir(join(incoming, 'files'), { recursive: true });
     // Left behind, these would be replayed into the restored database and corrupt it.
     for (const suffix of ['-wal', '-shm']) await rm(database + suffix, { force: true });

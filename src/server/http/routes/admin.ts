@@ -1,4 +1,6 @@
+import { Readable } from 'node:stream';
 import { eq } from 'drizzle-orm';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   adminHouseholdSchema,
@@ -18,6 +20,7 @@ import {
   findBackup,
   listBackups,
   openBackup,
+  receiveBackup,
   requestRestore,
 } from '../../backup/archive.ts';
 import { createDownloadLinks } from '../../backup/downloads.ts';
@@ -136,6 +139,40 @@ export function adminRoutes(api: Api, { auth, config, db, restart }: AppDeps): v
       return reply.status(201).send(backup);
     },
   );
+
+  // The file is written to disk as it arrives, so its size is limited only by the free space.
+  api.register(async (uploads) => {
+    uploads.addContentTypeParser('application/gzip', (_request, payload, done) =>
+      done(null, payload),
+    );
+    uploads.withTypeProvider<ZodTypeProvider>().post(
+      '/admin/backups/upload',
+      {
+        config: { ...access, rateLimit: { max: 10, timeWindow: '10 minutes' } },
+        schema: {
+          tags,
+          summary: 'Add a backup file from another device. The body is the file itself.',
+          consumes: ['application/gzip'],
+          response: { 201: backupSchema },
+        },
+      },
+      async (request, reply) => {
+        const { body } = request;
+        if (!(body instanceof Readable)) {
+          throw new AppError('validation', 'Send the backup file as application/gzip.');
+        }
+        const size = Number(request.headers['content-length'] ?? 0);
+        const backup = await receiveBackup(config, body, size);
+        recordAudit(db, {
+          householdId: null,
+          actor: currentSession(request).user,
+          action: 'backup.uploaded',
+          target: { type: 'backup', id: backup.name, name: backup.name },
+        });
+        return reply.status(201).send(backup);
+      },
+    );
+  });
 
   api.delete(
     '/admin/backups/:name',
