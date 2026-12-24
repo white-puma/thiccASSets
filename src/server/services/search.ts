@@ -19,6 +19,9 @@ import { insideOf } from './locations.ts';
 export const inList = (column: SQL, ids: string[]) =>
   sql`${column} in (select value from json_each(${JSON.stringify(ids)}))`;
 
+/** Sold, given away or thrown away. */
+export const isGone = sql`${asset.statusId} in (select ${status.id} from ${status} where ${status.isGone} = 1)`;
+
 type Row = typeof asset.$inferSelect;
 const WORDS = [
   'name',

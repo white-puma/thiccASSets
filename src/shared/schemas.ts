@@ -334,7 +334,8 @@ const line = z.string().trim().max(120).default('');
 const longText = z.string().trim().max(10_000).default('');
 const day = z.iso.date().nullable().default(null);
 /** In the currency's smallest unit, such as cents, so that sums are exact. */
-const money = z.number().int().min(0).max(1_000_000_000_000).nullable().default(null);
+const cents = z.number().int().min(0).max(1_000_000_000_000);
+const money = cents.nullable().default(null);
 const amount = z.number().int().min(0).max(1_000_000_000);
 
 export const stockSchema = z.object({
@@ -345,6 +346,23 @@ export const stockSchema = z.object({
   spot: line,
 });
 export type Stock = z.infer<typeof stockSchema>;
+
+/** How something loses value: the same amount every year, or the same share of what is left. */
+export const depreciationSchema = z.discriminatedUnion('method', [
+  z.object({
+    method: z.literal('straight'),
+    /** How long it takes until only `residual` is left. */
+    years: z.number().int().min(1).max(100),
+    residual: cents.default(0),
+  }),
+  z.object({
+    method: z.literal('declining'),
+    /** Percent a year. */
+    rate: z.number().min(0.1).max(99),
+    residual: cents.default(0),
+  }),
+]);
+export type Depreciation = z.infer<typeof depreciationSchema>;
 
 export const assetInputSchema = z.object({
   name,
@@ -379,6 +397,8 @@ export const assetInputSchema = z.object({
   retailer: line,
   currentValue: money,
   replacementValue: money,
+  /** Works out what it is worth while nobody has said so. Needs a price and a date. */
+  depreciation: depreciationSchema.nullable().default(null),
   warrantyUntil: day,
   disposedOn: day,
   disposalValue: money,
@@ -397,6 +417,20 @@ export const createAssetSchema = assetInputSchema.extend({
 });
 export type CreateAsset = z.infer<typeof createAssetSchema>;
 export const updateAssetSchema = assetInputSchema.extend({ version: versionSchema });
+
+export const valuationInputSchema = z.object({
+  day: z.iso.date(),
+  amount: cents,
+  note: line,
+});
+export type ValuationInput = z.infer<typeof valuationInputSchema>;
+export const valuationSchema = z.object({
+  id,
+  day: z.string(),
+  amount: z.number().int(),
+  note: z.string(),
+});
+export type Valuation = z.infer<typeof valuationSchema>;
 
 export const assetSummarySchema = z.object({
   id,
@@ -433,8 +467,12 @@ export const assetSchema = assetSummarySchema.extend({
   purchaseDate: z.string().nullable(),
   purchasePrice: z.number().int().nullable(),
   retailer: z.string(),
+  /** What somebody last said it is worth. */
   currentValue: z.number().int().nullable(),
+  /** What people said it was worth, the latest day first. */
+  valuations: z.array(valuationSchema),
   replacementValue: z.number().int().nullable(),
+  depreciation: depreciationSchema.nullable(),
   warrantyUntil: z.string().nullable(),
   disposedOn: z.string().nullable(),
   disposalValue: z.number().int().nullable(),
@@ -470,6 +508,8 @@ export const assetQuerySchema = z.object({
   statusId: id.optional(),
   ownerId: z.string().max(64).optional(),
   tag: z.string().max(40).optional(),
+  /** Only what an insurance policy covers. */
+  policyId: id.optional(),
   /** Only quantities at or below their minimum. */
   low: yesNo.default(false),
   sort: z.enum(ASSET_SORTS).default('name'),
@@ -495,6 +535,8 @@ export const moveAssetSchema = z.object({
   spot: line,
   /** False for a short stay elsewhere: the asset still belongs where it did. */
   makeHome: z.boolean().default(true),
+  /** Also moves its parts, its accessories and what is in its kit, if they are in the same place. */
+  together: z.boolean().default(false),
 });
 export type MoveAsset = z.infer<typeof moveAssetSchema>;
 
@@ -514,9 +556,93 @@ export const bulkAssetsSchema = z.object({
     z.object({ action: z.literal('unarchive') }),
     z.object({ action: z.literal('trash') }),
     z.object({ action: z.literal('restore') }),
+    /** Adds assets to an insurance policy that covers only chosen ones, or takes them off it. */
+    z.object({ action: z.literal('insure'), policyId: id, insured: z.boolean() }),
   ]),
 });
 export type BulkChange = z.infer<typeof bulkAssetsSchema>['change'];
+
+// Related assets ---------------------------------------------------------------
+
+/** What the other asset is to the main one. */
+export const LINK_KINDS = ['part', 'accessory', 'spare', 'consumable', 'kit'] as const;
+export type LinkKind = (typeof LINK_KINDS)[number];
+export const linkInputSchema = z.object({
+  /** The other asset. */
+  assetId: id,
+  kind: z.enum(LINK_KINDS),
+  /** Turns it around: the asset in the address is, for example, a part of the other one. */
+  reverse: z.boolean().default(false),
+});
+export type LinkInput = z.infer<typeof linkInputSchema>;
+export const assetLinkSchema = z.object({
+  id,
+  kind: z.enum(LINK_KINDS),
+  /** The other one is the main one, and this asset is, for example, a part of it. */
+  reverse: z.boolean(),
+  asset: assetSummarySchema,
+});
+export type AssetLink = z.infer<typeof assetLinkSchema>;
+
+/** Why assets look like the same thing added twice. */
+export const COPY_REASONS = ['serialNumber', 'barcode', 'name'] as const;
+export const copiesSchema = z.array(
+  z.object({ reason: z.enum(COPY_REASONS), assets: z.array(assetSummarySchema) }),
+);
+export type Copies = z.infer<typeof copiesSchema>;
+export const notCopiesSchema = z.object({ ids: z.array(id).min(2).max(50) });
+export const similarQuerySchema = z.object({
+  name: z.string().trim().max(120).default(''),
+  brand: z.string().trim().max(120).default(''),
+  model: z.string().trim().max(120).default(''),
+  serialNumber: z.string().trim().max(120).default(''),
+});
+export type SimilarQuery = z.infer<typeof similarQuerySchema>;
+
+// Insurance --------------------------------------------------------------------
+
+/** Everything the household has, everything in one location, or only what somebody chose. */
+export const POLICY_COVERS = ['everything', 'location', 'chosen'] as const;
+export const policyInputSchema = z.object({
+  name,
+  insurer: line,
+  /** The number on the policy. */
+  number: line,
+  /** A telephone number, an email address or a person to call. */
+  contact: line,
+  covers: z.enum(POLICY_COVERS).default('chosen'),
+  /** With `location`: what belongs there, or in a location inside it, is covered. */
+  locationId: id.nullable().default(null),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .nullable()
+    .default(null),
+  /** The most it pays. */
+  sumInsured: money,
+  /** What the household pays itself with each claim. */
+  excess: money,
+  /** The price for a year. */
+  premium: money,
+  renewsOn: day,
+  notes: longText,
+});
+export type PolicyInput = z.infer<typeof policyInputSchema>;
+export const updatePolicySchema = policyInputSchema.extend({ version: versionSchema });
+export const policySchema = policyInputSchema.extend({
+  id,
+  currency: z.string(),
+  version: z.number().int(),
+  /** What is covered, without what is gone, archived or in the trash. */
+  covered: z.object({
+    assets: z.number().int(),
+    /** What it would cost to buy all of that again, as far as anybody has said. */
+    value: z.number().int(),
+    /** Assets that are not in `value`, because they have no value or another currency. */
+    unvalued: z.number().int(),
+  }),
+});
+export type Policy = z.infer<typeof policySchema>;
 
 // Spreadsheets ---------------------------------------------------------------
 
@@ -699,6 +825,7 @@ export const ERROR_CODES = [
   'no_memory',
   'tag_taken',
   'inside_itself',
+  'already_linked',
   'last_status',
   'too_many',
   'not_a_picture',

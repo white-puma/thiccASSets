@@ -8,19 +8,23 @@ import {
   type Asset,
   type AuditEntry,
   type BulkChange,
+  depreciationSchema,
   type FieldType,
   type FileKind,
+  type LinkKind,
   moveAssetSchema,
   type Stock,
   setStockSchema,
   TRASH_DAYS,
 } from '../../shared/schemas.ts';
+import { worth } from '../../shared/value.ts';
 import { isAway, isLow, quantityOf } from '../components/AssetList.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
 import { ExportDialog, type ExportSource } from '../components/ExportDialog.tsx';
 import { Documents, Photos } from '../components/Files.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
 import { useFieldsFor, useShowField } from '../components/OwnFields.tsx';
+import { hasCompanions, Related, useRelationName } from '../components/Related.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
   Badge,
@@ -30,6 +34,8 @@ import {
   type Confirmation,
   ConfirmDialog,
   Dialog,
+  Facts,
+  isKnown,
   LoadFailed,
   Loading,
   Menu,
@@ -38,11 +44,11 @@ import {
   TextField,
   useToast,
 } from '../components/ui.tsx';
+import { AddValue, useDepreciationText, Values } from '../components/Worth.tsx';
 import { ApiError, api } from '../lib/api.ts';
-import { useClock } from '../lib/clock.ts';
+import { useClock, useDay, useToday } from '../lib/clock.ts';
 import { errorText, useForm } from '../lib/form.ts';
 import { type AuditPage, queries, refresh } from '../lib/queries.ts';
-import { formatDate } from '../lib/regional.ts';
 import en from '../locales/en.json';
 import { LocationTrail } from './locations.tsx';
 
@@ -67,12 +73,6 @@ export function AssetPage() {
   }
   if (asset.error) return <LoadFailed error={asset.error} retry={asset.refetch} />;
   return <AssetView key={assetId} asset={asset.data} />;
-}
-
-/** Dates without a time, such as the day something was bought. */
-function useDay() {
-  const { household } = useHousehold();
-  return (day: string) => formatDate(`${day}T00:00:00Z`, household.dateFormat, 'UTC');
 }
 
 function AssetView({ asset }: { asset: Asset }) {
@@ -201,7 +201,8 @@ function AssetView({ asset }: { asset: Asset }) {
         )}
         <Photos asset={asset} editable={editable} />
         <Where asset={asset} editable={editable} />
-        <Facts asset={asset} />
+        <Details asset={asset} editable={editable} />
+        <Related asset={asset} editable={editable} />
         <Documents asset={asset} editable={editable} />
         <History asset={asset} />
       </div>
@@ -333,7 +334,12 @@ function Where({ asset, editable }: { asset: Asset; editable: boolean }) {
                   busy={busy}
                   onClick={() =>
                     save(
-                      () => api.post(`${base}/move`, { to: asset.homeLocationId }),
+                      () =>
+                        api.post(`${base}/move`, {
+                          to: asset.homeLocationId,
+                          makeHome: false,
+                          together: true,
+                        }),
                       t('assets.moved', { name: asset.name }),
                     )
                   }
@@ -368,6 +374,7 @@ function MoveForm({ asset, from, onDone }: { asset: Asset; from: Stock; onDone: 
   const { household } = useHousehold();
   const toast = useToast();
   const counted = asset.tracking === 'quantity';
+  const links = useQuery(queries.links(household.id, asset.id));
   const form = useForm({
     schema: moveAssetSchema,
     initial: {
@@ -375,6 +382,7 @@ function MoveForm({ asset, from, onDone }: { asset: Asset; from: Stock; onDone: 
       quantity: String(from.quantity),
       spot: '',
       makeHome: !isAway(asset),
+      together: true,
     },
     prepare: (values) => ({
       ...values,
@@ -421,6 +429,14 @@ function MoveForm({ asset, from, onDone }: { asset: Asset; from: Stock; onDone: 
           help={t('assets.makeHomeHelp')}
           checked={form.values.makeHome}
           onChange={(makeHome) => form.set({ makeHome })}
+        />
+      )}
+      {asset.stock.length === 1 && hasCompanions(links.data) && (
+        <CheckField
+          label={t('assets.together')}
+          help={t('assets.togetherHelp')}
+          checked={form.values.together}
+          onChange={(together) => form.set({ together })}
         />
       )}
       <Button type="submit" busy={form.busy} className="justify-self-end">
@@ -534,7 +550,7 @@ function AmountsForm({ asset, onDone }: { asset: Asset; onDone: () => void }) {
 
 // Details ---------------------------------------------------------------------
 
-function Facts({ asset }: { asset: Asset }) {
+function Details({ asset, editable }: { asset: Asset; editable: boolean }) {
   const { t } = useTranslation();
   const { household } = useHousehold();
   const { categories, people } = useCatalog();
@@ -550,9 +566,11 @@ function Facts({ asset }: { asset: Asset }) {
   const person = (id: string | null) => people.find((p) => p.id === id)?.name;
   const category = categories.find((c) => c.id === asset.categoryId);
   const main = categories.find((c) => c.id === category?.parentId);
-  const over =
-    asset.warrantyUntil !== null &&
-    asset.warrantyUntil < new Date().toLocaleDateString('en-CA', { timeZone: household.timeZone });
+  const today = useToday();
+  const over = asset.warrantyUntil !== null && asset.warrantyUntil < today;
+  const value = worth(asset, today);
+  const depreciation = useDepreciationText();
+  const policies = useQuery(queries.policiesFor(household.id, asset.id));
 
   const details: [keyof typeof FIELDS, ReactNode][] = [
     ['categoryId', [main?.name, category?.name].filter(Boolean).join(' › ')],
@@ -589,7 +607,13 @@ function Facts({ asset }: { asset: Asset }) {
     ['purchaseDate', asset.purchaseDate && day(asset.purchaseDate)],
     ['purchasePrice', price(asset.purchasePrice)],
     ['retailer', asset.retailer],
-    ['currentValue', price(asset.currentValue)],
+    [
+      'currentValue',
+      value?.estimated
+        ? t('assets.value.estimated', { amount: price(value.amount) })
+        : price(asset.currentValue),
+    ],
+    ['depreciation', asset.depreciation && depreciation(asset.depreciation, asset.currency)],
     ['replacementValue', price(asset.replacementValue)],
     [
       'warrantyUntil',
@@ -601,10 +625,35 @@ function Facts({ asset }: { asset: Asset }) {
   ];
   const named = (facts: [keyof typeof FIELDS, ReactNode][]) =>
     facts.map(([key, value]): [string, ReactNode] => [t(`assets.fields.${key}`), value]);
+  const insured: [string, ReactNode] = [
+    t('insurance.insuredBy'),
+    policies.data && policies.data.length > 0 && (
+      <span className="flex flex-wrap gap-x-4">
+        {policies.data.map((policy) => (
+          <Link
+            key={policy.id}
+            to="/insurance/$policyId"
+            params={{ policyId: policy.id }}
+            className="text-brand-ink underline"
+          >
+            {policy.name}
+          </Link>
+        ))}
+      </span>
+    ),
+  ];
+  const costs = [...named(money), insured];
   return (
     <>
-      <FactPanel title={t('assets.sections.details')} facts={[...named(details), ...own]} />
-      <FactPanel title={t('assets.sections.money')} facts={named(money)} />
+      <Panel title={t('assets.sections.details')}>
+        <Facts facts={[...named(details), ...own]} />
+      </Panel>
+      {(costs.some(([, value]) => isKnown(value)) || asset.valuations.length > 0) && (
+        <Panel title={t('assets.sections.money')} action={editable && <AddValue asset={asset} />}>
+          <Facts facts={costs} />
+          <Values asset={asset} editable={editable} />
+        </Panel>
+      )}
       {(asset.description || asset.notes) && (
         <Panel title={t('assets.sections.notes')}>
           <div className="grid max-w-prose gap-4 whitespace-pre-line wrap-anywhere">
@@ -614,25 +663,6 @@ function Facts({ asset }: { asset: Asset }) {
         </Panel>
       )}
     </>
-  );
-}
-
-/** Only what somebody filled in. */
-function FactPanel({ title, facts }: { title: string; facts: [string, ReactNode][] }) {
-  const known = facts.filter(([, value]) => value || value === 0);
-  if (known.length === 0) return null;
-  return (
-    <Panel title={title}>
-      <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        {known.map(([label, value], index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: two fields can have the same name
-          <div key={index} className="grid content-start gap-0.5">
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className="font-semibold wrap-anywhere">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </Panel>
   );
 }
 
@@ -696,6 +726,8 @@ function useDescribe(): (entry: AuditEntry) => string[] {
   const { t } = useTranslation();
   const { household } = useHousehold();
   const day = useDay();
+  const depreciation = useDepreciationText();
+  const relationName = useRelationName();
   return ({ action, detail }) => {
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
     const show = (key: string, value: unknown, type?: FieldType): string => {
@@ -704,6 +736,12 @@ function useDescribe(): (entry: AuditEntry) => string[] {
       if (MONEY.has(key)) {
         const currency = text(detail.currency) ?? household.currency;
         return formatMoney(Number(value), currency, household.currency);
+      }
+      if (key === 'depreciation') {
+        const how = depreciationSchema.safeParse(value);
+        return how.success
+          ? depreciation(how.data, text(detail.currency) ?? household.currency)
+          : String(value);
       }
       if (type === 'yesNo') return t(value === 'true' ? 'app.yes' : 'app.no');
       if (DAYS.has(key) || type === 'date') return day(String(value));
@@ -748,6 +786,25 @@ function useDescribe(): (entry: AuditEntry) => string[] {
         const what = action.slice('asset.file_'.length) as 'added' | 'changed' | 'deleted';
         return [t(`files.history.${what}`, { kind, name: String(detail.file) })];
       }
+      case 'asset.valued':
+      case 'asset.value_deleted': {
+        const amount = show('currentValue', detail.amount);
+        const what = action === 'asset.valued' ? 'valued' : 'value_deleted';
+        return [t(`assets.history.${what}`, { amount, day: day(String(detail.day)) })];
+      }
+      case 'asset.linked':
+      case 'asset.unlinked': {
+        const relation = relationName({
+          kind: detail.kind as LinkKind,
+          reverse: detail.reverse === true,
+        });
+        const what = action === 'asset.linked' ? 'linked' : 'unlinked';
+        return [t(`assets.history.${what}`, { relation, name: String(detail.name) })];
+      }
+      case 'asset.insured':
+        return [t('assets.history.insured', { policy: String(detail.policy) })];
+      case 'asset.uninsured':
+        return [t('assets.history.uninsured', { policy: String(detail.policy) })];
       case 'asset.archived':
         return [t('assets.history.archived')];
       case 'asset.unarchived':

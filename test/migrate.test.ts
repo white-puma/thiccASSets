@@ -76,6 +76,28 @@ test('a household from version 0.1 gets the lists that assets need', async () =>
   expect((await listBackups(config)).map((b) => b.kind)).toEqual(['pre-upgrade']);
 });
 
+test('what assets were worth becomes the first entry of their list of values', () => {
+  const sqlite = openSqlite(join(tempDir(), 'db.sqlite'));
+  const migrations = loadMigrations('migrations');
+  const added = migrations.findIndex((m) => m.tag.startsWith('0004'));
+  applyMigrations(sqlite, migrations.slice(0, added));
+  sqlite.exec(`insert into household (id, name, currency, time_zone, date_format, time_format,
+      measurement_system, created_at, updated_at)
+      values ('h', 'Peach Street', 'AUD', 'UTC', 'dd/MM/yyyy', '12h', 'metric', 1, 1);
+    insert into status (id, household_id, name, is_gone, position, created_at, updated_at)
+      values ('s', 'h', 'In use', 0, 1, 1, 1)`);
+  const insert = sqlite.prepare(`insert into asset (id, household_id, number, name, status_id,
+    currency, current_value, search_text, created_at, updated_at)
+    values (?, 'h', ?, 'Lamp', 's', 'AUD', ?, 'lamp', 1, ?)`);
+  insert.run('known', 1, 5000, Date.parse('2026-11-30T12:00:00Z'));
+  insert.run('unknown', 2, null, 1);
+  applyMigrations(sqlite, migrations.slice(added));
+  expect(sqlite.prepare('select asset_id, day, amount, note from valuation').all()).toEqual([
+    { asset_id: 'known', day: '2026-11-30', amount: 5000, note: '' },
+  ]);
+  sqlite.close();
+});
+
 test('a failing migration leaves the last good version', () => {
   const sqlite = openSqlite(join(tempDir(), 'db.sqlite'));
   applyMigrations(sqlite, loadMigrations('migrations'));

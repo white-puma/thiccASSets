@@ -219,6 +219,44 @@ export function CheckField({
   );
 }
 
+/** A few choices, all of them in sight. */
+export function RadioField<V extends string>({
+  legend,
+  name,
+  value,
+  choices,
+  error,
+  onChange,
+}: {
+  legend: ReactNode;
+  name: string;
+  value: V;
+  choices: { value: V; label: ReactNode }[];
+  error?: string | undefined;
+  onChange: (value: V) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1 font-semibold">{legend}</legend>
+      <div className="flex flex-wrap gap-x-6">
+        {choices.map((choice) => (
+          <label key={choice.value} className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              type="radio"
+              name={name}
+              checked={value === choice.value}
+              onChange={() => onChange(choice.value)}
+              className="size-5 shrink-0 accent-brand"
+            />
+            {choice.label}
+          </label>
+        ))}
+      </div>
+      {error && <p className="text-sm font-semibold text-danger">{error}</p>}
+    </fieldset>
+  );
+}
+
 export interface MenuItem {
   label: string;
   run: () => unknown;
@@ -336,6 +374,25 @@ export function Panel({
     </section>
   );
 }
+
+/** Names with what is known about them. Leaves out what nobody filled in. */
+export function Facts({ facts }: { facts: [string, ReactNode][] }) {
+  return (
+    <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      {facts.map(
+        ([label, value], index) =>
+          isKnown(value) && (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two fields can have the same name
+            <div key={index} className="grid content-start gap-0.5">
+              <dt className="text-sm text-muted">{label}</dt>
+              <dd className="font-semibold wrap-anywhere">{value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+export const isKnown = (value: ReactNode) => Boolean(value) || value === 0;
 
 export function Badge({
   children,

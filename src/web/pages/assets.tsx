@@ -74,6 +74,8 @@ export function AssetsPage() {
             label={t('app.moreActions')}
             className={buttonClass('secondary', 'px-3')}
             items={[
+              { label: t('insurance.title'), run: () => navigate({ to: '/insurance' }) },
+              { label: t('copies.menu'), run: () => navigate({ to: '/assets/copies' }) },
               ...(can('assets.write') ? [{ label: t('sheets.import'), run: goImport }] : []),
               { label: t('sheets.export'), run: () => setExporting({ filters }) },
             ]}

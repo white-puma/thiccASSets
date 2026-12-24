@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { decimals } from '../../shared/money.ts';
 import type { Asset, CustomField, Stock } from '../../shared/schemas.ts';
 import { LEVEL, SHEET_COLUMNS, type SheetColumn } from '../../shared/spreadsheet.ts';
+import { dayIn } from '../../shared/value.ts';
 import { api } from '../lib/api.ts';
 import { errorText } from '../lib/form.ts';
 import { type AssetExport, type AssetFilters, exportPath } from '../lib/queries.ts';
@@ -10,6 +11,7 @@ import { download, type Kind, type Table, type Value, writeSheets } from '../lib
 import { useCatalog } from './Catalog.tsx';
 import { useHousehold } from './Shell.tsx';
 import { Button, Dialog, Notice, SelectField, useToast } from './ui.tsx';
+import { useDepreciationText } from './Worth.tsx';
 
 /** Every column a spreadsheet of assets can have, with what it is called there. */
 export function useSheetColumns(): { key: SheetColumn | `fields.${string}`; name: string }[] {
@@ -36,6 +38,7 @@ function useAssetTable(): (assets: Asset[]) => Table {
   const { t } = useTranslation();
   const { categories, statuses, people, fields, path } = useCatalog();
   const columns = useSheetColumns();
+  const depreciation = useDepreciationText();
   const category = (id: string | null): string | null => {
     const found = categories.find((c) => c.id === id);
     if (!found) return null;
@@ -86,6 +89,7 @@ function useAssetTable(): (assets: Asset[]) => Table {
       purchasePrice: money(asset.purchasePrice),
       retailer: asset.retailer,
       currentValue: money(asset.currentValue),
+      depreciation: asset.depreciation && depreciation(asset.depreciation, asset.currency),
       replacementValue: money(asset.replacementValue),
       currency: asset.currency,
       warrantyUntil: day(asset.warrantyUntil),
@@ -185,7 +189,7 @@ function ExportForm({ source, onDone }: { source: ExportSource; onDone: () => vo
         setReading({ number: 0, count: 0 });
         try {
           const assets = await collect();
-          const today = new Date().toLocaleDateString('en-CA', { timeZone: household.timeZone });
+          const today = dayIn(household.timeZone);
           download(
             await writeSheets(kind, [toTable(assets)], excelDates(household.dateFormat)),
             `${t('sheets.fileName')}-${today}.${kind}`,

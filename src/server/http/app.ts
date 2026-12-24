@@ -26,6 +26,7 @@ import { assetRoutes } from './routes/assets.ts';
 import { fieldRoutes } from './routes/fields.ts';
 import { fileRoutes } from './routes/files.ts';
 import { householdRoutes } from './routes/households.ts';
+import { insuranceRoutes } from './routes/insurance.ts';
 import { locationRoutes } from './routes/locations.ts';
 import { publicRoutes } from './routes/public.ts';
 
@@ -161,6 +162,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       locationRoutes(typed, deps);
       assetRoutes(typed, deps);
       fileRoutes(typed, deps);
+      insuranceRoutes(typed, deps);
       fieldRoutes(typed, deps);
       adminRoutes(typed, deps);
     },

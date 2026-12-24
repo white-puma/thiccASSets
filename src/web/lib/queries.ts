@@ -3,20 +3,24 @@ import type { z } from 'zod';
 import type {
   AdminUser,
   Asset,
+  AssetLink,
   AssetQuery,
   AssetStatus,
+  AssetSummary,
   adminHouseholdSchema,
   assetExportSchema,
   assetPageSchema,
   auditPageSchema,
   backupStatusSchema,
   Category,
+  Copies,
   CustomField,
   Invitation,
   Location,
   Me,
   Member,
   Person,
+  Policy,
   SessionInfo,
   statusSchema,
   storageSchema,
@@ -96,6 +100,33 @@ export const queries = {
     get<AssetPage>(['household', id, 'assets', 'newest'], assetsPath(id, { sort: 'newest' }, 0, 5)),
   asset: (id: string, assetId: string) =>
     get<Asset>(['household', id, 'asset', assetId], `/households/${id}/assets/${assetId}`),
+  links: (id: string, assetId: string) =>
+    get<AssetLink[]>(
+      ['household', id, 'asset', assetId, 'links'],
+      `/households/${id}/assets/${assetId}/links`,
+    ),
+  /** A few assets to choose from. */
+  someAssets: (id: string, filters: AssetFilters) =>
+    get<AssetPage>(['household', id, 'assets', 'some', filters], assetsPath(id, filters, 0, 20)),
+  similar: (id: string, asset: Record<'name' | 'brand' | 'model' | 'serialNumber', string>) =>
+    get<AssetSummary[]>(
+      ['household', id, 'assets', 'similar', asset],
+      `/households/${id}/assets/similar?${new URLSearchParams(asset)}`,
+    ),
+  copies: (id: string) =>
+    get<Copies>(['household', id, 'assets', 'copies'], `/households/${id}/assets/copies`),
+  policies: (id: string) =>
+    get<Policy[]>(['household', id, 'insurance'], `/households/${id}/insurance`),
+  policy: (id: string, policyId: string) =>
+    get<Policy>(
+      ['household', id, 'insurance', policyId],
+      `/households/${id}/insurance/${policyId}`,
+    ),
+  policiesFor: (id: string, assetId: string) =>
+    get<Policy[]>(
+      ['household', id, 'insurance', 'for', assetId],
+      `/households/${id}/insurance?assetId=${assetId}`,
+    ),
   adminUsers: get<AdminUser[]>(['admin', 'users'], '/admin/users'),
   adminHouseholds: get<AdminHousehold[]>(['admin', 'households'], '/admin/households'),
   backups: get<BackupStatus>(['admin', 'backups'], '/admin/backups'),

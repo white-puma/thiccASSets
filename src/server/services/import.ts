@@ -19,6 +19,7 @@ import {
   splitList,
 } from '../../shared/spreadsheet.ts';
 import { fold } from '../../shared/text.ts';
+import { readDepreciation } from '../../shared/value.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { newId } from '../db/id.ts';
 import { asset, household, stock } from '../db/schema.ts';
@@ -410,6 +411,10 @@ function plan(tx: Tx, householdId: string, input: ImportInput) {
       purchasePrice: money('purchasePrice'),
       retailer: row.text('retailer'),
       currentValue: money('currentValue'),
+      depreciation: row.read(
+        'depreciation',
+        (cell) => readDepreciation(cell, (text) => parseMoney(text, currency)) ?? UNREADABLE,
+      ),
       replacementValue: money('replacementValue'),
       warrantyUntil: day('warrantyUntil'),
       disposedOn: day('disposedOn'),

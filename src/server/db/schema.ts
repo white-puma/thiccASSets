@@ -13,10 +13,13 @@ import type { Role } from '../../shared/access.ts';
 import type {
   Condition,
   DateFormat,
+  Depreciation,
   FieldType,
   FileKind,
   HouseholdSettings,
+  LinkKind,
   LocationType,
+  PolicyInput,
   Theme,
   TimeFormat,
   Tracking,
@@ -327,6 +330,8 @@ export const asset = sqliteTable(
     retailer: text('retailer').notNull().default(''),
     currentValue: integer('current_value'),
     replacementValue: integer('replacement_value'),
+    /** What it is worth follows from this and the price, unless `currentValue` says otherwise. */
+    depreciation: text('depreciation', { mode: 'json' }).$type<Depreciation>(),
     warrantyUntil: text('warranty_until'),
     disposedOn: text('disposed_on'),
     disposalValue: integer('disposal_value'),
@@ -493,6 +498,105 @@ export const template = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [index('template_household_idx').on(t.householdId)],
+);
+
+/** What somebody said an asset was worth on a day. The latest is also in `asset.current_value`. */
+export const valuation = sqliteTable(
+  'valuation',
+  {
+    id: primaryId(),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    amount: integer('amount').notNull(),
+    note: text('note').notNull().default(''),
+  },
+  (t) => [uniqueIndex('valuation_asset_day_idx').on(t.assetId, t.day)],
+);
+
+/** Something that goes with an asset: `other_id` is, for example, a part of `asset_id`. */
+export const assetLink = sqliteTable(
+  'asset_link',
+  {
+    id: primaryId(),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    otherId: text('other_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<LinkKind>().notNull(),
+  },
+  (t) => [
+    uniqueIndex('asset_link_pair_idx').on(t.assetId, t.otherId),
+    index('asset_link_other_idx').on(t.otherId),
+    check('asset_link_self_check', sql`${t.assetId} <> ${t.otherId}`),
+  ],
+);
+
+/** Two assets that look the same, but somebody said that they are not. The lower ID goes first. */
+export const notCopy = sqliteTable(
+  'not_copy',
+  {
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    otherId: text('other_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.assetId, t.otherId] }),
+    index('not_copy_other_idx').on(t.otherId),
+  ],
+);
+
+export const policy = sqliteTable(
+  'policy',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    insurer: text('insurer').notNull().default(''),
+    number: text('number').notNull().default(''),
+    contact: text('contact').notNull().default(''),
+    covers: text('covers').$type<PolicyInput['covers']>().notNull(),
+    /** Only with `location`. Covers nothing once that location is gone. */
+    locationId: text('location_id').references(() => location.id, { onDelete: 'set null' }),
+    currency: text('currency').notNull(),
+    sumInsured: integer('sum_insured'),
+    excess: integer('excess'),
+    premium: integer('premium'),
+    renewsOn: text('renews_on'),
+    notes: text('notes').notNull().default(''),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('policy_household_idx').on(t.householdId),
+    index('policy_location_idx').on(t.locationId),
+  ],
+);
+
+/** What a policy covers if it only covers chosen assets. */
+export const insuredAsset = sqliteTable(
+  'insured_asset',
+  {
+    policyId: text('policy_id')
+      .notNull()
+      .references(() => policy.id, { onDelete: 'cascade' }),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.policyId, t.assetId] }),
+    index('insured_asset_asset_idx').on(t.assetId),
+  ],
 );
 
 /** A photo or document of an asset. The files are in the folder `files/<id>`. */

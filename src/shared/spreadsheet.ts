@@ -27,6 +27,7 @@ export const SHEET_COLUMNS = [
   'purchasePrice',
   'retailer',
   'currentValue',
+  'depreciation',
   'replacementValue',
   'currency',
   'warrantyUntil',
@@ -148,6 +149,7 @@ const ALSO: Record<SheetColumn, string> = {
   purchasePrice: 'price, cost, purchase price, purchase cost, paid, amount paid, unit price',
   retailer: 'retailer, store, shop, supplier, seller, purchased from, purchase from, where bought',
   currentValue: 'value, current value, estimated value, market value, worth',
+  depreciation: 'loses value, depreciation, depreciation rate',
   replacementValue: 'replacement value, replacement cost, insured value, insurance value',
   currency: 'currency, currency code',
   warrantyUntil:

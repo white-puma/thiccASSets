@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import { decimals } from '../../shared/money.ts';
 import {
   type Asset,
   type AssetInput,
@@ -22,14 +23,18 @@ import {
   stock,
   tag,
   tagging,
+  valuation,
 } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit, SYSTEM_ACTOR } from './audit.ts';
 import { describeFieldChanges, fieldValuesOf, readFieldValues, setFieldValues } from './fields.ts';
 import { filesOf, photosOf } from './files.ts';
+import { coveredBy, insure } from './insurance.ts';
+import { belongingTo } from './links.ts';
 import { addTags, removeUnusedTags, setTags, tagIds } from './lists.ts';
 import { assertLocation, insideOf, locationPath } from './locations.ts';
-import { indexAsset, inList, matches, searchText } from './search.ts';
+import { indexAsset, inList, isGone, matches, searchText } from './search.ts';
+import { saveValuation, today, valuationsOf } from './values.ts';
 
 type Row = typeof asset.$inferSelect;
 interface Scope {
@@ -68,7 +73,7 @@ function toSummary(row: Row, places: Stock[], photoId: string | null): AssetSumm
   };
 }
 
-function getRow(tx: Tx, householdId: string, assetId: string): Row {
+export function getRow(tx: Tx, householdId: string, assetId: string): Row {
   const row = tx
     .select()
     .from(asset)
@@ -79,7 +84,7 @@ function getRow(tx: Tx, householdId: string, assetId: string): Row {
 }
 
 /** An asset in the trash can be looked at and put back, but not changed. */
-function getEditableRow(tx: Tx, householdId: string, assetId: string): Row {
+export function getEditableRow(tx: Tx, householdId: string, assetId: string): Row {
   const row = getRow(tx, householdId, assetId);
   if (row.deletedAt) throw notFound('That asset');
   return row;
@@ -111,7 +116,9 @@ export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
     purchasePrice: row.purchasePrice,
     retailer: row.retailer,
     currentValue: row.currentValue,
+    valuations: valuationsOf(db, assetId),
     replacementValue: row.replacementValue,
+    depreciation: row.depreciation,
     warrantyUntil: row.warrantyUntil,
     disposedOn: row.disposedOn,
     disposalValue: row.disposalValue,
@@ -127,7 +134,6 @@ const total = sql<number>`(select coalesce(sum(${stock.quantity}), 0) from ${sto
 
 function filters(db: Tx, householdId: string, query: AssetQuery): (SQL | undefined)[] {
   const { view, locationId, inside, categoryId, statusId, ownerId, low } = query;
-  const isGone = sql`${asset.statusId} in (select ${status.id} from ${status} where ${status.isGone} = 1)`;
   const here = (condition: SQL) =>
     sql`${asset.id} in (select ${stock.assetId} from ${stock} where ${stock.householdId} = ${householdId} and ${condition})`;
   return [
@@ -160,19 +166,26 @@ function filters(db: Tx, householdId: string, query: AssetQuery): (SQL | undefin
       ? sql`${asset.id} in (select ${tagging.assetId} from ${tagging} join ${tag} on ${tag.id} = ${tagging.tagId} where lower(${tag.name}) = lower(${query.tag}))`
       : undefined,
     low ? sql`${asset.minQuantity} is not null and ${total} <= ${asset.minQuantity}` : undefined,
+    query.policyId ? coveredBy(db, householdId, query.policyId) : undefined,
     ...matches(db, householdId, query.q),
   ];
 }
+
+/** The same as `estimate` in `shared/value.ts`, for sorting. */
+const estimated = (() => {
+  const from = (key: string) => sql`json_extract(${asset.depreciation}, ${`$.${key}`})`;
+  const price = asset.purchasePrice;
+  const years = sql`max(0, (julianday('now') - julianday(${asset.purchaseDate})) / 365.25)`;
+  return sql`max(min(${from('residual')}, ${price}), case ${from('method')}
+    when 'straight' then ${price} - (${price} - ${from('residual')}) * min(1, ${years} / ${from('years')})
+    when 'declining' then ${price} * pow(1 - ${from('rate')} / 100.0, ${years}) end)`;
+})();
 
 const ORDER = {
   name: [asc(sql`lower(${asset.name})`)],
   newest: [desc(asset.number)],
   updated: [desc(asset.updatedAt)],
-  value: [
-    desc(
-      sql`coalesce(${asset.currentValue}, ${asset.replacementValue}, ${asset.purchasePrice}, -1)`,
-    ),
-  ],
+  value: [desc(sql`coalesce(${asset.currentValue}, ${estimated}, ${asset.purchasePrice}, -1)`)],
   number: [asc(asset.number)],
 } as const;
 
@@ -190,6 +203,24 @@ export function listAssets(
     .limit(query.limit)
     .offset(query.offset)
     .all();
+  return {
+    assets: toSummaries(db, rows),
+    total: db.select({ n: count() }).from(asset).where(where).get()?.n ?? 0,
+  };
+}
+
+/** For lists of assets that come from somewhere else. Leaves out what does not exist. */
+export function summariesOf(db: Tx, householdId: string, ids: string[]): AssetSummary[] {
+  const rows = db
+    .select()
+    .from(asset)
+    .where(and(eq(asset.householdId, householdId), inList(sql`${asset.id}`, ids)))
+    .orderBy(asc(asset.number))
+    .all();
+  return toSummaries(db, rows);
+}
+
+function toSummaries(db: Tx, rows: Row[]): AssetSummary[] {
   const places = new Map<string, Stock[]>();
   const found = db
     .select()
@@ -207,10 +238,7 @@ export function listAssets(
     db,
     rows.map((r) => r.id),
   );
-  return {
-    assets: rows.map((row) => toSummary(row, places.get(row.id) ?? [], photos.get(row.id) ?? null)),
-    total: db.select({ n: count() }).from(asset).where(where).get()?.n ?? 0,
-  };
+  return rows.map((row) => toSummary(row, places.get(row.id) ?? [], photos.get(row.id) ?? null));
 }
 
 /** The same assets with everything about them. For an export, which asks for a page at a time. */
@@ -294,9 +322,13 @@ function addCoOwners(tx: Tx, assetId: string, ownerId: string | null, personIds:
 
 // Changing -------------------------------------------------------------------
 
-const targetOf = (row: Pick<Row, 'id' | 'name'>) => ({ type: 'asset', id: row.id, name: row.name });
+export const targetOf = (row: Pick<Row, 'id' | 'name'>) => ({
+  type: 'asset',
+  id: row.id,
+  name: row.name,
+});
 
-const touch = (tx: Tx, assetId: string, change: Partial<Row> = {}) =>
+export const touch = (tx: Tx, assetId: string, change: Partial<Row> = {}) =>
   tx
     .update(asset)
     .set({ ...change, version: sql`${asset.version} + 1` })
@@ -370,6 +402,10 @@ export function insertAsset(
     .run();
   addTags(tx, householdId, row.id, input.tags, tags);
   addCoOwners(tx, row.id, input.ownerId, input.coOwnerIds);
+  if (input.currentValue !== null) {
+    const day = today(tx, householdId);
+    saveValuation(tx, row.id, { day, amount: input.currentValue, note: '' });
+  }
   if (Object.keys(input.fields).length > 0) {
     setFieldValues(tx, row.id, input.fields);
     indexAsset(tx, row.id);
@@ -378,6 +414,11 @@ export function insertAsset(
   recordAudit(tx, { householdId, actor, action: 'asset.created', target, detail });
   return row.id;
 }
+
+/** These have their own lines in the history, or none at all. */
+const NOT_DETAILS = new Set(
+  'stock version updatedAt archived deletedAt fields valuations files photoId'.split(' '),
+);
 
 /** What changed, in words that still make sense after a person or category is gone. */
 function describeChanges(
@@ -398,9 +439,7 @@ function describeChanges(
     if (key === 'homeLocationId') return locationPath(tx, of.homeLocationId);
     return of[key];
   };
-  const keys = Object.keys(before).filter(
-    (key) => !['stock', 'version', 'updatedAt', 'archived', 'deletedAt', 'fields'].includes(key),
-  ) as (keyof AssetInput)[];
+  const keys = Object.keys(before).filter((key) => !NOT_DETAILS.has(key)) as (keyof AssetInput)[];
   const changes: Record<string, unknown> = {};
   for (const key of keys) {
     const [from, to] = [show(before, key), show(after, key)];
@@ -446,6 +485,18 @@ export function updateAsset(
     setTags(tx, householdId, assetId, input.tags);
     tx.delete(coOwner).where(eq(coOwner.assetId, assetId)).run();
     addCoOwners(tx, assetId, input.ownerId, input.coOwnerIds);
+    // "100" stays "100" when somebody corrects the currency, as it does in the form.
+    const scale = 10 ** (decimals(input.currency ?? row.currency) - decimals(row.currency));
+    if (scale !== 1) {
+      tx.update(valuation)
+        .set({ amount: sql`cast(round(${valuation.amount} * ${scale}) as integer)` })
+        .where(eq(valuation.assetId, assetId))
+        .run();
+    }
+    if (input.currentValue !== null && input.currentValue !== row.currentValue) {
+      const day = today(tx, householdId);
+      saveValuation(tx, assetId, { day, amount: input.currentValue, note: '' });
+    }
     setFieldValues(tx, assetId, fields);
     indexAsset(tx, assetId);
     const after = getAsset(tx, householdId, assetId);
@@ -521,6 +572,8 @@ function move(tx: Tx, { householdId, actor }: Scope, assetId: string, input: Mov
   });
 }
 
+const AS_A_WHOLE = { quantity: null, spot: '', together: false };
+
 export function moveAsset(
   db: Db,
   actor: Actor,
@@ -529,9 +582,22 @@ export function moveAsset(
   input: MoveAsset,
 ): Asset {
   return db.transaction((tx) => {
-    getEditableRow(tx, householdId, assetId);
+    const { homeLocationId } = getEditableRow(tx, householdId, assetId);
     assertLocation(tx, householdId, input.to, 'to');
+    const [from, ...others] = stockOf(tx, assetId);
+    const goes = input.together && from && others.length === 0 && input.quantity === null;
+    const related = goes ? belongingTo(tx, assetId) : [];
+    const visiting = homeLocationId !== null && homeLocationId !== from?.locationId;
     move(tx, { householdId, actor }, assetId, input);
+    for (const id of related) {
+      const [place, ...more] = stockOf(tx, id);
+      // What is somewhere else was not standing next to it, so it stays there.
+      if (!place || more.length > 0 || place.locationId !== from?.locationId) continue;
+      // So does what belongs where the main one was only for a while.
+      if (visiting && getRow(tx, householdId, id).homeLocationId === place.locationId) continue;
+      const { to, makeHome } = input;
+      move(tx, { householdId, actor }, id, { ...AS_A_WHOLE, to, makeHome });
+    }
     return getAsset(tx, householdId, assetId);
   });
 }
@@ -585,7 +651,7 @@ function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): v
     for (const { locationId } of stockOf(tx, assetId)) {
       if (locationId === change.to) continue;
       const { to, makeHome } = change;
-      move(tx, scope, assetId, { from: locationId, to, quantity: null, spot: '', makeHome });
+      move(tx, scope, assetId, { ...AS_A_WHOLE, from: locationId, to, makeHome });
     }
     return;
   }
@@ -615,6 +681,11 @@ function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): v
       touch(tx, assetId, { archivedAt: null });
       log('asset.unarchived');
       return;
+    case 'insure': {
+      const policy = insure(tx, householdId, assetId, change);
+      if (policy) log(change.insured ? 'asset.insured' : 'asset.uninsured', { policy });
+      return;
+    }
     default: {
       const before = getAsset(tx, householdId, assetId);
       const { action: _, ...set } = change;

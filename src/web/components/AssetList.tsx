@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Package } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -11,6 +11,7 @@ import {
   type AssetFilters,
   type AssetPage,
   assetsPath,
+  queries,
   refresh,
 } from '../lib/queries.ts';
 import { useCatalog } from './Catalog.tsx';
@@ -31,6 +32,7 @@ import {
   Loading,
   Menu,
   Notice,
+  SelectField,
   useToast,
 } from './ui.tsx';
 
@@ -53,9 +55,12 @@ export function AssetList({
   filters,
   empty,
   action,
+  policyId,
 }: {
   filters: AssetFilters;
   empty: ReactNode;
+  /** The insurance policy that these can be taken off. */
+  policyId?: string | undefined;
   /** Shown above the list, unless it is empty. */
   action?: ReactNode;
 }) {
@@ -104,6 +109,7 @@ export function AssetList({
         <BulkBar
           selected={[...selected.values()]}
           filters={filters}
+          policyId={policyId}
           onSelectAll={() => setSelected(new Map(assets.map((a) => [a.id, a])))}
           onDone={() => setSelected(new Map())}
         />
@@ -138,10 +144,13 @@ export function AssetRow({
   asset,
   selected,
   onToggle,
+  action,
 }: {
   asset: AssetSummary;
   selected?: boolean;
   onToggle?: () => void;
+  /** Something to do with this one, at the end of the row. */
+  action?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { path, statuses } = useCatalog();
@@ -193,22 +202,25 @@ export function AssetRow({
           {t('assets.quantityOf', { count: quantityOf(asset), unit: asset.unit }).trim()}
         </span>
       )}
+      {action && <span className="relative shrink-0">{action}</span>}
     </li>
   );
 }
 
 // Changing many at once -------------------------------------------------------
 
-type Kind = 'move' | 'status' | 'category' | 'owner';
+type Kind = 'move' | 'status' | 'category' | 'owner' | 'insure';
 
 function BulkBar({
   selected,
   filters,
+  policyId,
   onSelectAll,
   onDone,
 }: {
   selected: AssetSummary[];
   filters: AssetFilters;
+  policyId: string | undefined;
   onSelectAll: () => void;
   onDone: () => void;
 }) {
@@ -219,6 +231,7 @@ function BulkBar({
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [exporting, setExporting] = useState<ExportSource | null>(null);
   const count = selected.length;
+  const policies = useOpenPolicies();
   const view = filters.view ?? 'current';
 
   const apply = async (change: BulkChange) => {
@@ -238,6 +251,16 @@ function BulkBar({
           { label: t('assets.bulk.status'), run: () => setAsking('status') },
           { label: t('assets.bulk.category'), run: () => setAsking('category') },
           { label: t('assets.bulk.owner'), run: () => setAsking('owner') },
+          ...(policyId
+            ? [
+                {
+                  label: t('assets.bulk.uninsure'),
+                  run: () => now({ action: 'insure', policyId, insured: false }),
+                },
+              ]
+            : policies.length > 0
+              ? [{ label: t('assets.bulk.insure'), run: () => setAsking('insure') }]
+              : []),
           view === 'archived'
             ? { label: t('assets.bulk.unarchive'), run: () => now({ action: 'unarchive' }) }
             : { label: t('assets.bulk.archive'), run: () => now({ action: 'archive' }) },
@@ -303,6 +326,13 @@ function BulkBar({
   );
 }
 
+/** The insurance policies that cover only what somebody adds to them. */
+function useOpenPolicies() {
+  const { household } = useHousehold();
+  const policies = useQuery(queries.policies(household.id));
+  return policies.data?.filter((policy) => policy.covers === 'chosen') ?? [];
+}
+
 function BulkForm({
   kind,
   split,
@@ -314,9 +344,11 @@ function BulkForm({
 }) {
   const { t } = useTranslation();
   const { statuses } = useCatalog();
-  const [value, setValue] = useState<string | null>(
-    kind === 'status' ? (statuses[0]?.id ?? null) : null,
-  );
+  const policies = useOpenPolicies();
+  const [value, setValue] = useState<string | null>(() => {
+    if (kind === 'status') return statuses[0]?.id ?? null;
+    return kind === 'insure' ? (policies[0]?.id ?? null) : null;
+  });
   const [makeHome, setMakeHome] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -325,6 +357,7 @@ function BulkForm({
     if (kind === 'move') return { action: 'move', to: value, makeHome };
     if (kind === 'status') return { action: 'status', statusId: value ?? '' };
     if (kind === 'category') return { action: 'category', categoryId: value };
+    if (kind === 'insure') return { action: 'insure', policyId: value ?? '', insured: true };
     return { action: 'owner', ownerId: value };
   };
   const id = 'bulk-value';
@@ -374,6 +407,20 @@ function BulkForm({
           value={value}
           onChange={setValue}
         />
+      )}
+      {kind === 'insure' && (
+        <SelectField
+          id={id}
+          label={t('insurance.details')}
+          value={value ?? ''}
+          onChange={(event) => setValue(event.target.value)}
+        >
+          {policies.map((policy) => (
+            <option key={policy.id} value={policy.id}>
+              {policy.name}
+            </option>
+          ))}
+        </SelectField>
       )}
       <Button type="submit" busy={busy} className="justify-self-end">
         {kind === 'move' ? t('assets.bulk.move') : t('app.change')}

@@ -14,6 +14,7 @@ import { queries, queryClient } from './lib/queries.ts';
 import { AssetPage } from './pages/asset.tsx';
 import { EditAssetPage, NewAssetPage } from './pages/asset-form.tsx';
 import { AssetsPage, assetSearchSchema } from './pages/assets.tsx';
+import { CopiesPage } from './pages/copies.tsx';
 import {
   CrashPage,
   InvitePage,
@@ -24,6 +25,7 @@ import {
 } from './pages/entry.tsx';
 import { HomePage } from './pages/home.tsx';
 import { ImportPage } from './pages/import.tsx';
+import { EditPolicyPage, InsurancePage, NewPolicyPage, PolicyPage } from './pages/insurance.tsx';
 import { ListsPage } from './pages/lists.tsx';
 import { LocationPage, LocationsPage } from './pages/locations.tsx';
 import { PeoplePage } from './pages/people.tsx';
@@ -130,6 +132,31 @@ const importAssets = createRoute({
   getParentRoute: () => catalog,
   path: '/assets/import',
   component: ImportPage,
+});
+const copies = createRoute({
+  getParentRoute: () => catalog,
+  path: '/assets/copies',
+  component: CopiesPage,
+});
+const insurance = createRoute({
+  getParentRoute: () => catalog,
+  path: '/insurance',
+  component: InsurancePage,
+});
+const newPolicy = createRoute({
+  getParentRoute: () => catalog,
+  path: '/insurance/new',
+  component: NewPolicyPage,
+});
+const policy = createRoute({
+  getParentRoute: () => catalog,
+  path: '/insurance/$policyId',
+  component: PolicyPage,
+});
+const editPolicy = createRoute({
+  getParentRoute: () => catalog,
+  path: '/insurance/$policyId/edit',
+  component: EditPolicyPage,
 });
 const asset = createRoute({
   getParentRoute: () => catalog,
@@ -244,6 +271,11 @@ export const router = createRouter({
         assets,
         newAsset,
         importAssets,
+        copies,
+        insurance,
+        newPolicy,
+        policy,
+        editPolicy,
         asset,
         editAsset,
         newTemplate,

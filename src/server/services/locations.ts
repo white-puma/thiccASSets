@@ -1,7 +1,7 @@
 import { and, count, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import type { Location, LocationInput } from '../../shared/schemas.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { asset, location, stock } from '../db/schema.ts';
+import { asset, location, policy, stock } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
 
@@ -238,6 +238,8 @@ export function deleteLocation(
         .run();
     }
     tx.update(asset).set({ homeLocationId: up }).where(eq(asset.homeLocationId, locationId)).run();
+    // A policy then covers the level above, where everything has gone. At the top, there is none.
+    tx.update(policy).set({ locationId: up }).where(eq(policy.locationId, locationId)).run();
     tx.update(location)
       .set({ parentId: up, version: sql`${location.version} + 1` })
       .where(eq(location.parentId, locationId))

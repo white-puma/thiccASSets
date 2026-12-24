@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { getRouteApi, useNavigate } from '@tanstack/react-router';
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { moneyText, parseMoney } from '../../shared/money.ts';
+import { formatMoney, moneyText, parseMoney } from '../../shared/money.ts';
 import {
   type Asset,
   type AssetInput,
@@ -11,6 +11,8 @@ import {
   CONDITIONS,
   type CustomField,
   createAssetSchema,
+  type Depreciation,
+  depreciationSchema,
   type Stock,
   type Tag,
   type Template,
@@ -19,6 +21,8 @@ import {
   templateInputSchema,
 } from '../../shared/schemas.ts';
 import { fold } from '../../shared/text.ts';
+import { estimate } from '../../shared/value.ts';
+import { useSettled } from '../components/AssetChooser.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from '../components/choices.tsx';
 import {
@@ -40,6 +44,7 @@ import {
   Loading,
   Notice,
   Panel,
+  RadioField,
   Section,
   SelectField,
   TextArea,
@@ -47,6 +52,7 @@ import {
   useToast,
 } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
+import { useToday } from '../lib/clock.ts';
 import { useForm } from '../lib/form.ts';
 import { queries, refresh } from '../lib/queries.ts';
 import { currencies } from '../lib/regional.ts';
@@ -97,6 +103,7 @@ export function NewAssetPage() {
         key={template?.id}
         source={source.data ?? (template ? { ...template, name: '' } : null)}
         startIn={locationId ?? null}
+        copying={Boolean(copy)}
       />
     </>
   );
@@ -139,6 +146,7 @@ function startValues(
   const currency = source?.currency ?? own;
   const price = (amount: number | null | undefined) => moneyText(amount ?? null, currency);
   const place = source?.stock?.[0];
+  const how = source?.depreciation;
   // A copy is another thing of the same kind, so it cannot have the same serial number.
   const unique = (text: string | undefined) => (copying ? '' : (text ?? ''));
   const values = {
@@ -166,6 +174,10 @@ function startValues(
     retailer: source?.retailer ?? '',
     currentValue: price(source?.currentValue),
     replacementValue: price(source?.replacementValue),
+    'depreciation.method': (how?.method ?? '') as Depreciation['method'] | '',
+    'depreciation.years': how?.method === 'straight' ? String(how.years) : '',
+    'depreciation.rate': how?.method === 'declining' ? String(how.rate) : '',
+    'depreciation.residual': how?.residual ? price(how.residual) : '',
     warrantyUntil: source?.warrantyUntil ?? '',
     disposedOn: source?.disposedOn ?? '',
     disposalValue: price(source?.disposalValue),
@@ -181,6 +193,15 @@ type Values = ReturnType<typeof startValues>;
 
 /** An empty box is not a zero. */
 const whole = (text: string) => (text.trim() === '' ? Number.NaN : Number(text));
+
+function toDepreciation(values: Values) {
+  const method = values['depreciation.method'];
+  const residual = parseMoney(values['depreciation.residual'], values.currency) ?? 0;
+  if (method === 'straight')
+    return { method, years: whole(values['depreciation.years']), residual };
+  if (method !== 'declining') return null;
+  return { method, rate: whole(values['depreciation.rate'].replace(',', '.')), residual };
+}
 
 export const splitTags = (text: string) =>
   text
@@ -201,6 +222,7 @@ function toAsset(values: Values, fields: CustomField[], isTemplate: boolean) {
     purchasePrice: price(values.purchasePrice),
     currentValue: price(values.currentValue),
     replacementValue: price(values.replacementValue),
+    depreciation: toDepreciation(values),
     warrantyUntil: values.warrantyUntil || null,
     disposedOn: values.disposedOn || null,
     disposalValue: price(values.disposalValue),
@@ -219,6 +241,7 @@ export function AssetForm({
   editing = null,
   source,
   startIn = null,
+  copying = false,
 }: {
   kind?: 'asset' | 'template';
   /** What to change. Without it, this adds a new one. */
@@ -226,6 +249,8 @@ export function AssetForm({
   /** Where the first values come from: what is changed or copied, or a template. */
   source: Source | null;
   startIn?: string | null;
+  /** It looks like another one on purpose, so nobody is told about that. */
+  copying?: boolean;
 }) {
   const { t } = useTranslation();
   const { household } = useHousehold();
@@ -327,26 +352,14 @@ export function AssetForm({
               />
             </div>
           )}
-          <fieldset>
-            <legend className="mb-1 font-semibold">{t('assets.fields.tracking')}</legend>
-            <div className="flex flex-wrap gap-x-6">
-              {TRACKING.map((kind) => (
-                <label key={kind} className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input
-                    type="radio"
-                    name="tracking"
-                    checked={values.tracking === kind}
-                    onChange={() => set({ tracking: kind })}
-                    className="size-5 accent-brand"
-                  />
-                  {t(`assets.tracking.${kind}`)}
-                </label>
-              ))}
-            </div>
-            {field('tracking').error && (
-              <p className="text-sm font-semibold text-danger">{field('tracking').error}</p>
-            )}
-          </fieldset>
+          <RadioField
+            legend={t('assets.fields.tracking')}
+            name="tracking"
+            value={values.tracking}
+            error={field('tracking').error}
+            choices={TRACKING.map((kind) => ({ value: kind, label: t(`assets.tracking.${kind}`) }))}
+            onChange={(tracking) => set({ tracking })}
+          />
           {counted && (
             <div className="grid items-start gap-4 sm:grid-cols-3">
               {!editing && !isTemplate && (
@@ -519,9 +532,11 @@ export function AssetForm({
           'retailer',
           'currentValue',
           'replacementValue',
+          'depreciation.method',
           'warrantyUntil',
         )}
       >
+        {counted && <p className="text-muted">{t('assets.value.together')}</p>}
         <div className="grid items-start gap-4 sm:grid-cols-2">
           {!isTemplate && (
             <TextField
@@ -560,7 +575,34 @@ export function AssetForm({
               {...text('warrantyUntil')}
             />
           )}
+          <SelectField label={t('assets.fields.depreciation')} {...field('depreciation.method')}>
+            <option value="">{t('assets.value.none')}</option>
+            <option value="straight">{t('assets.value.straight')}</option>
+            <option value="declining">{t('assets.value.declining')}</option>
+          </SelectField>
+          {values['depreciation.method'] === 'straight' && (
+            <TextField
+              inputMode="numeric"
+              label={t('assets.value.years')}
+              {...text('depreciation.years')}
+            />
+          )}
+          {values['depreciation.method'] === 'declining' && (
+            <TextField
+              inputMode="decimal"
+              label={t('assets.value.rate')}
+              {...text('depreciation.rate')}
+            />
+          )}
+          {values['depreciation.method'] && (
+            <TextField
+              inputMode="decimal"
+              label={t('assets.value.residual')}
+              {...text('depreciation.residual')}
+            />
+          )}
         </div>
+        {values['depreciation.method'] && !isTemplate && <Estimate values={values} />}
       </Section>
 
       <Section title={t('assets.sections.notes')} open={filled('description', 'notes')}>
@@ -568,6 +610,7 @@ export function AssetForm({
         <TextArea label={t('assets.fields.notes')} {...field('notes')} />
       </Section>
 
+      {!editing && !isTemplate && !copying && <Similar values={values} />}
       <div className="flex flex-wrap justify-end gap-3">
         {isTemplate && editing && (
           <Button look="danger" className="mr-auto" onClick={() => askDelete(editing)}>
@@ -607,6 +650,72 @@ export function AssetForm({
       />
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
     </form>
+  );
+}
+
+/** Says what the way it loses value makes of the price, while somebody fills it in. */
+function Estimate({ values }: { values: Values }) {
+  const { t } = useTranslation();
+  const { household } = useHousehold();
+  const today = useToday();
+  const price = parseMoney(values.purchasePrice, values.currency);
+  const how = depreciationSchema.safeParse(toDepreciation(values));
+  if (!how.success || Number.isNaN(price)) return null;
+  const left = estimate(
+    { purchaseDate: values.purchaseDate, purchasePrice: price, depreciation: how.data },
+    today,
+  );
+  const amount = left === null ? '' : formatMoney(left, values.currency, household.currency);
+  return (
+    <p className="text-muted">
+      {left === null
+        ? t('assets.value.needs')
+        : t(values.currentValue ? 'assets.value.entered' : 'assets.value.worksOut', { amount })}
+    </p>
+  );
+}
+
+/** Points out what is there already, before somebody adds the same thing again. */
+function Similar({ values }: { values: Values }) {
+  const { t } = useTranslation();
+  const { household } = useHousehold();
+  const { path } = useCatalog();
+  const { name, brand, model, serialNumber } = values;
+  const asset = useSettled({ name, brand, model, serialNumber }, 500);
+  const found = useQuery({
+    ...queries.similar(household.id, asset),
+    enabled: Boolean(asset.name.trim() || asset.serialNumber.trim()),
+  });
+  return (
+    <div role="status">
+      {found.data && found.data.length > 0 && (
+        <Notice>
+          <p className="font-semibold">{t('assets.similar')}</p>
+          <ul>
+            {found.data.map((other) => (
+              <li key={other.id}>
+                <Link
+                  to="/assets/$assetId"
+                  params={{ assetId: other.id }}
+                  // What was typed so far stays where it is.
+                  target="_blank"
+                  className="inline-flex min-h-11 items-center underline wrap-anywhere"
+                >
+                  {[
+                    t('assets.number', { number: other.number }),
+                    other.name,
+                    [other.brand, other.model].filter(Boolean).join(' '),
+                    path(other.stock[0]?.locationId ?? null),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+    </div>
   );
 }
 
