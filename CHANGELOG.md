@@ -23,6 +23,10 @@ What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/
 - Exporting to Excel or CSV: one asset, the ones you selected or filtered, or everything. The file can be imported again
 - Photos of an asset, several at a time or straight from a phone's camera, with a viewer you can swipe through. iPhone photos are converted, and the place where a photo was taken is removed
 - Receipts, manuals, warranties and any other file kept with an asset
+- What an asset was worth over time, and an estimate that goes down each year until you enter a value yourself
+- Insurance policies under **Assets → ⋮ → Insurance**: what they cover, when they renew, and whether you are insured for enough to replace it all
+- Related assets: parts, accessories, spare parts, consumables and kits. Moving something can take along what belongs to it
+- **Assets → ⋮ → Find copies** shows what may have been added twice, and the form for a new asset says so too
 - A page under **Server → Storage** that shows what takes room
 - Uploading a downloaded backup in the browser, so that moving to a new server needs no copying of files
 

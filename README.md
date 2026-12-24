@@ -14,7 +14,7 @@ ThiccASSets is a self-hosted app for the things in your home: what you own, wher
 
 | Works now                                                      | Planned                                                                      |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Accounts, invitations, five roles, several households          | **0.2** Assets, locations, search, photos, spreadsheets                      |
+| Accounts, invitations, five roles, several households          | **0.2** Assets, locations, search, photos, spreadsheets, insurance           |
 | People without accounts                                        | **0.3** Pictures of places with markers, QR labels, scanning                 |
 | Backups, restore, safe upgrades                                | **0.4** Lending and reminders                                                |
 | Light and dark themes, computer and phone                      | **0.5** Maintenance, tasks, calendar                                         |

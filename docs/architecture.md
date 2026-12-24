@@ -87,6 +87,10 @@ IDs are UUIDv7, so they sort by time and reveal nothing about how many records e
 | `custom_field`, `field_category`, `field_value` | [Fields a household added](decisions/0010-fields-and-templates.md), the categories they are for, and what each asset has in them   |
 | `template`                                      | What a new asset can start with                                                                                                    |
 | `asset_file`                                    | The name, kind and size of each [photo and document](decisions/0009-photos-and-documents.md). The files themselves are in `files/` |
+| `valuation`                                     | [What an asset was worth](decisions/0012-value-insurance-and-related-assets.md), one line for each day somebody said so            |
+| `asset_link`                                    | Which two assets belong together, and whether one is a part, accessory, spare part or consumable of the other, or in its kit       |
+| `not_copy`                                      | Pairs of assets that look the same, and that somebody said are different things                                                    |
+| `policy`, `insured_asset`                       | Insurance policies, and what is covered by those that cover only chosen assets                                                     |
 | `audit_log`                                     | Who changed what, and when. Also the history of each asset                                                                         |
 | `job`                                           | When each scheduled job runs next, and how the last run went                                                                       |
 | `schema_migration`                              | Which migrations have run                                                                                                          |

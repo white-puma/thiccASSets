@@ -9,7 +9,7 @@ Many people already have a list of what they own, in Excel, in Google Sheets or 
 ## What we chose
 
 - **The browser reads and writes the files.** The server gets rows of text and numbers, never a file that somebody made elsewhere. A damaged or hostile spreadsheet can at most stop that one browser tab.
-- **One library, [hucre](https://github.com/productdevbook/hucre)**, which has no dependencies of its own and reads Excel, OpenDocument and CSV. It is loaded only when somebody opens or makes a spreadsheet, and is not in the server at all.
+- **One library, [hucre](https://github.com/productdevbook/hucre)**, which has no dependencies of its own and reads Excel, OpenDocument and CSV. It is loaded only when somebody opens or makes a spreadsheet, and is not in the server at all. The first plan named two packages, one to read Excel and one to write it. This one does both, and other formats as well.
 - **Columns are guessed, and people correct the guess.** The app knows its own names for them, and what people and Homebox call them. It also finds the row with the column names if there is a title above it.
 - **Checking and importing run the same code**, so the preview shows what will happen. Nothing changes before the button is pressed, and then everything is added or nothing is.
 - **Nothing in a row is lost.** A price that cannot be read or a column that has no place goes in the notes, in the words it came in, and the preview points it out.

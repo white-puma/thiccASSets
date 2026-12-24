@@ -41,15 +41,15 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 4. Assets
 
-| Requirement                                           | Status              | Where                                                              |
-| ----------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| Create, view, change, copy, archive and delete assets | Done                | `test/assets.test.ts`, `e2e/assets.spec.ts`                        |
-| Identification, ownership, places, money and notes    | Done                | Same files                                                         |
-| Photos, receipts, manuals and other files             | Done                | `test/files.test.ts`, `e2e/files.spec.ts`                          |
-| Custom categories, fields, statuses and templates     | Done                | `test/fields.test.ts`, `e2e/fields.spec.ts`, `test/assets.test.ts` |
-| Individual items and quantities                       | Done                | `test/assets.test.ts`                                              |
-| Depreciation and value history                        | 0.2, reports in 0.6 |                                                                    |
-| Lifecycle, including sold, donated and disposed       | Done                | Statuses, archive and trash. `test/assets.test.ts`                 |
+| Requirement                                           | Status               | Where                                                                  |
+| ----------------------------------------------------- | -------------------- | ---------------------------------------------------------------------- |
+| Create, view, change, copy, archive and delete assets | Done                 | `test/assets.test.ts`, `e2e/assets.spec.ts`                            |
+| Identification, ownership, places, money and notes    | Done                 | Same files                                                             |
+| Photos, receipts, manuals and other files             | Done                 | `test/files.test.ts`, `e2e/files.spec.ts`                              |
+| Custom categories, fields, statuses and templates     | Done                 | `test/fields.test.ts`, `e2e/fields.spec.ts`, `test/assets.test.ts`     |
+| Individual items and quantities                       | Done                 | `test/assets.test.ts`                                                  |
+| Depreciation and value history                        | Done, reports in 0.6 | `test/values.test.ts`, `src/shared/value.test.ts`, `e2e/value.spec.ts` |
+| Lifecycle, including sold, donated and disposed       | Done                 | Statuses, archive and trash. `test/assets.test.ts`                     |
 
 ## 5. Locations
 
@@ -148,13 +148,13 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 16. More for assets
 
-| Requirement                                                                  | Status                                                                                         |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Activity and audit log                                                       | Done for everything that exists. `test/households.test.ts`                                     |
-| Relationships, components, bulk changes, duplicate detection, trash          | Partly. Bulk changes and the trash are done. The rest comes in 0.2                             |
-| Warranties, insurance, stock levels and usage logs                           | Partly. Warranty dates and stock levels are done. The rest comes in 0.2, with reminders in 0.4 |
-| Shopping lists, suppliers, projects, kits, spare parts, replacement planning | 0.5 to 1.x                                                                                     |
-| Reading receipts on the server itself, Home Assistant                        | After 1.0                                                                                      |
+| Requirement                                                                  | Status                                                                                                                          |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Activity and audit log                                                       | Done for everything that exists. `test/households.test.ts`                                                                      |
+| Relationships, components, bulk changes, duplicate detection, trash          | Done. See [related assets](decisions/0012-value-insurance-and-related-assets.md). `test/related.test.ts`, `test/assets.test.ts` |
+| Warranties, insurance, stock levels and usage logs                           | Partly. Warranty dates, insurance and stock levels are done. Reminders come in 0.4, and usage logs with maintenance in 0.5      |
+| Shopping lists, suppliers, projects, kits, spare parts, replacement planning | Partly. Kits and spare parts are done. The rest comes in 0.5 to 1.x                                                             |
+| Reading receipts on the server itself, Home Assistant                        | After 1.0                                                                                                                       |
 
 ## 17. Interface
 
