@@ -17,6 +17,9 @@ What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/
 - Moving, archiving or changing many assets at once
 - A trash that keeps assets for 30 days
 - Categories and statuses you can change to suit your home
+- Photos of an asset, several at a time or straight from a phone's camera, with a viewer you can swipe through. iPhone photos are converted, and the place where a photo was taken is removed
+- Receipts, manuals, warranties and any other file kept with an asset
+- A page under **Server → Storage** that shows what takes room
 - Uploading a downloaded backup in the browser, so that moving to a new server needs no copying of files
 
 ### Changed

@@ -17,6 +17,7 @@ docker logs --tail 50 thiccassets
 | "Too many attempts"                                          | Sign-in allows 10 tries in 5 minutes from one address. Wait. If it affects everybody behind a proxy, set `TRUST_PROXY=true`                 |
 | Everybody is signed out                                      | Normal after a restore, or if `secret.key` was lost                                                                                         |
 | The nightly backup is at the wrong hour                      | Set `TZ`                                                                                                                                    |
+| "The server has too little memory to read this picture"      | iPhone photos of 48 megapixels need about 1.5 GB for a moment. Give the container more, or set the iPhone to 12 or 24 megapixels            |
 
 ## Locked out
 

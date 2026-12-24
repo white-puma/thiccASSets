@@ -71,7 +71,7 @@ labels:
 
 ## Uploading large files
 
-Some proxies refuse files above a certain size. Uploading a backup then fails with a message about the proxy.
+Some proxies refuse files above a certain size. Adding a photo or document, or uploading a backup, then fails with a message about the proxy.
 
 - **Nginx** allows 1 MB unless you say otherwise. Add `client_max_body_size 0;` inside `location /`.
 - **Nginx Proxy Manager** allows 2 GB. For more, add the same line under **Advanced**.

@@ -7,6 +7,8 @@ A backup is one file with everything: the database, uploaded files and the key t
 - before a restore, so a restore can be undone, and keeps the newest three
 - whenever a server administrator chooses **Server → Backups → Back up now**, or runs `docker exec thiccassets thiccassets backup`. These are never deleted for you, and neither are backups you upload
 
+Each backup holds every photo and document again. **Server → Storage** shows how much room they take. If it is too much, set `BACKUP_KEEP` lower.
+
 Backups are made while the app is running, and nobody has to stop working.
 
 If the server was off at backup time, the backup is made when it starts again.

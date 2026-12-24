@@ -1,6 +1,6 @@
 # Architecture
 
-One Node.js program serves the web interface and the API, runs the scheduled jobs, and keeps everything in one SQLite file. There is one container and nothing else to run. The reasons are in [decisions](decisions/README.md).
+One Node.js program serves the web interface and the API, runs the scheduled jobs, and keeps everything in one SQLite file, with photos and documents beside it. There is one container and nothing else to run. The reasons are in [decisions](decisions/README.md).
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,7 @@ flowchart LR
 | `src/server/db`           | Tables, the connection and the migration runner                                     |
 | `src/server/auth`         | Passwords and sessions. The only code that touches Better Auth                      |
 | `src/server/backup`       | Making and restoring backups                                                        |
+| `src/server/files`        | What a file is, and the copies made of a picture                                    |
 | `src/server/scheduler`    | Jobs that survive restarts                                                          |
 | `src/server/lifecycle.ts` | What happens at start: restore if asked, back up, migrate, listen                   |
 | `src/web`                 | The interface: React, with pages, components and one file of text for each language |
@@ -55,7 +56,7 @@ config: {
 - **The app does not start** if a route forgets to declare it.
 - The check runs before the route's own code. Services then read only records with that household's ID.
 - Somebody outside a household gets the same "not found" as for a household that does not exist, so addresses reveal nothing.
-- Server administrators manage accounts, households and backups. They do not see inside a household they do not belong to. Somebody with access to the server's disk or to a backup file can, of course, read everything, so downloading a backup [asks for the password again](decisions/0007-downloading-backups.md).
+- Server administrators manage accounts, households and backups, and see how much room each household takes. They do not see inside a household they do not belong to. Somebody with access to the server's disk or to a backup file can, of course, read everything, so downloading a backup [asks for the password again](decisions/0007-downloading-backups.md).
 - The interface hides what a role cannot do, but only as a courtesy.
 
 The permission tests read the list of routes from the running app, so a new route is tested without anybody remembering to add it.
@@ -71,20 +72,21 @@ The permission tests read the list of routes from the running app, so a new rout
 
 IDs are UUIDv7, so they sort by time and reveal nothing about how many records exist. Times are stored in UTC and shown in the household's time zone.
 
-| Table                                        | What it holds                                                                     |
-| -------------------------------------------- | --------------------------------------------------------------------------------- |
-| `user`, `account`, `session`, `verification` | Accounts, password hashes and sessions                                            |
-| `password_reset`, `invitation`               | One-time links. Only a hash of the link is stored                                 |
-| `household`, `membership`                    | Households, and each person's role in them                                        |
-| `person`                                     | Anybody who owns, borrows or looks after something, with or without an account    |
-| `location`                                   | The tree of locations. Each one says what kind it is and what it is inside        |
-| `asset`                                      | One item, or a number of the same thing                                           |
-| `stock`                                      | [Where each asset is](decisions/0008-where-assets-are.md), and how many are there |
-| `co_owner`, `tag`, `tagging`                 | Who else owns an asset, and its tags                                              |
-| `category`, `status`                         | Lists each household can change. A status can mean that something is gone         |
-| `audit_log`                                  | Who changed what, and when. Also the history of each asset                        |
-| `job`                                        | When each scheduled job runs next, and how the last run went                      |
-| `schema_migration`                           | Which migrations have run                                                         |
+| Table                                        | What it holds                                                                                                                      |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `user`, `account`, `session`, `verification` | Accounts, password hashes and sessions                                                                                             |
+| `password_reset`, `invitation`               | One-time links. Only a hash of the link is stored                                                                                  |
+| `household`, `membership`                    | Households, and each person's role in them                                                                                         |
+| `person`                                     | Anybody who owns, borrows or looks after something, with or without an account                                                     |
+| `location`                                   | The tree of locations. Each one says what kind it is and what it is inside                                                         |
+| `asset`                                      | One item, or a number of the same thing                                                                                            |
+| `stock`                                      | [Where each asset is](decisions/0008-where-assets-are.md), and how many are there                                                  |
+| `co_owner`, `tag`, `tagging`                 | Who else owns an asset, and its tags                                                                                               |
+| `category`, `status`                         | Lists each household can change. A status can mean that something is gone                                                          |
+| `asset_file`                                 | The name, kind and size of each [photo and document](decisions/0009-photos-and-documents.md). The files themselves are in `files/` |
+| `audit_log`                                  | Who changed what, and when. Also the history of each asset                                                                         |
+| `job`                                        | When each scheduled job runs next, and how the last run went                                                                       |
+| `schema_migration`                           | Which migrations have run                                                                                                          |
 
 Prices are whole numbers of the smallest unit, such as cents, and each asset has its own currency.
 
@@ -105,5 +107,6 @@ The tables planned for later versions are listed in the [roadmap](backlog.md).
 - Changes must come from the page's own address, which stops other websites from using a visitor's session.
 - Sign-in, setup and one-time links allow 10 tries in 5 minutes from each address.
 - A strict content security policy allows no outside scripts, fonts or images. Nothing is loaded from the internet, and nothing is sent there.
+- What an uploaded file is comes from its content. Only pictures and PDF files open in the browser, and pictures are [made anew](decisions/0009-photos-and-documents.md) in a process of their own.
 - The log leaves out cookies and secret links.
 - The container runs as an ordinary user with no root powers and a read-only file system.

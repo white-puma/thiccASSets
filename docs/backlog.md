@@ -25,21 +25,22 @@ Each phase ends in a release you can install, and the next one starts only when 
 | Search, filters and bulk changes                                                                                                       | Done   |
 | Trash that keeps things for 30 days                                                                                                    | Done   |
 | Uploading a downloaded backup in the browser                                                                                           | Done   |
-| Photos and documents: checks by content, limits, HEIC conversion, location data removed, private downloads. A page that shows disk use | Next   |
-| Custom fields and templates                                                                                                            |        |
+| Photos and documents: checks by content, limits, HEIC conversion, location data removed, private downloads. A page that shows disk use | Done   |
+| Custom fields and templates                                                                                                            | Next   |
 | Import from Excel and CSV with matching, checks and a preview. Export to both                                                          |        |
 | Value history, depreciation, insurance, related assets and duplicates                                                                  |        |
 | Private items that household administrators cannot see, sharing with guests, and saved views                                           |        |
 
 ## Found along the way
 
-| What                                                                              | Why                                                                                      | When       |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------- |
-| Unraid template for Community Applications                                        | Fills in Unraid's form and gives an update button                                        | Before 1.0 |
-| Confirmed install steps for TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer | Nobody has tried them on real hardware                                                   | Before 1.0 |
-| Deleting an account                                                               | Only disabling exists today. Deleting has to decide what happens to the person's records | 0.2        |
-| Letting people other than server administrators create a household                | Needs a server setting                                                                   | 0.2        |
-| Load each area's page only when it is opened                                      | The interface is one 225 KB download. Fine now, not when maps and the calendar arrive    | 0.3        |
-| Changing the order of statuses                                                    | New assets get the first one, and only the order they were made in decides which that is | 0.2        |
-| A second language                                                                 | The texts are ready for it. Needs a translator                                           | Any time   |
-| Shopping list, suppliers, projects, kits, spare parts, replacement planning       | From the brief. Smaller than the phases, and each needs assets first                     | 0.5 to 1.x |
+| What                                                                              | Why                                                                                               | When       |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------- |
+| Unraid template for Community Applications                                        | Fills in Unraid's form and gives an update button                                                 | Before 1.0 |
+| Confirmed install steps for TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer | Nobody has tried them on real hardware                                                            | Before 1.0 |
+| Deleting an account                                                               | Only disabling exists today. Deleting has to decide what happens to the person's records          | 0.2        |
+| Letting people other than server administrators create a household                | Needs a server setting                                                                            | 0.2        |
+| Load each area's page only when it is opened                                      | The interface is one 225 KB download. Fine now, not when maps and the calendar arrive             | 0.3        |
+| Changing the order of statuses                                                    | New assets get the first one, and only the order they were made in decides which that is          | 0.2        |
+| Backups that do not repeat every photo                                            | Each backup holds all photos and documents again, so seven nightly ones take seven times the room | Before 1.0 |
+| A second language                                                                 | The texts are ready for it. Needs a translator                                                    | Any time   |
+| Shopping list, suppliers, projects, kits, spare parts, replacement planning       | From the brief. Smaller than the phases, and each needs assets first                              | 0.5 to 1.x |

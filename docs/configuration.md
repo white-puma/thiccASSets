@@ -13,6 +13,7 @@ Household settings such as currency, time zone and date format are not here. The
 | `BACKUP_ENABLED` | `true`                       | Whether to back up every night                                                                                                                                                           |
 | `BACKUP_TIME`    | `03:00`                      | When, as a 24-hour time in the zone above                                                                                                                                                |
 | `BACKUP_KEEP`    | `7`                          | How many nightly backups to keep                                                                                                                                                         |
+| `UPLOAD_MAX_MB`  | `100`                        | The largest photo or document that can be added, in megabytes. A [proxy](https.md#uploading-large-files) can have a lower limit of its own                                               |
 | `LOG_LEVEL`      | `info`                       | `debug`, `info`, `warn`, `error` or `silent`                                                                                                                                             |
 | `PORT`           | `8080`                       | The port inside the container. To change the port you open, change the left side of the port mapping, or `THICCASSETS_PORT` with Compose                                                 |
 | `HOST`           | `0.0.0.0`                    | The address to listen on. Useful only without Docker                                                                                                                                     |
@@ -34,7 +35,7 @@ If a setting is not valid, the container stops and the log says which one and wh
 | Name                 | What it is                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------- |
 | `thiccassets.sqlite` | The database. `-wal` and `-shm` files beside it belong to it                          |
-| `files/`             | Uploaded files. Empty until photos and documents arrive in version 0.2                |
+| `files/`             | Photos and documents, each in a folder of its own. Deleted ones go in the night       |
 | `backups/`           | Backups                                                                               |
 | `secret.key`         | Signs the sign-in cookies. Created on first start. Losing it only signs everybody out |
 

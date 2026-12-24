@@ -21,23 +21,23 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 3. Self-hosting
 
-| Requirement                                                              | Status     | Where                                                                             |
-| ------------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------------- |
-| Images for AMD64 and ARM64                                               | Done       | Built and tested on both kinds of machine by `checks.yml`                         |
-| Docker Compose file                                                      | Done       | `docker-compose.yml`                                                              |
-| Published to GitHub's registry                                           | Done       | `publish.yml`. Test images today, and releases from 0.1.0                         |
-| Data kept when a container is replaced                                   | Done       | `docker/smoke-test.sh`                                                            |
-| Ports, variables and folders can be changed                              | Done       | [Configuration](configuration.md), `test/config.test.ts`                          |
-| Reverse proxies and HTTPS                                                | Done       | [HTTPS](https.md), `test/proxy.test.ts`                                           |
-| No cloud, no paid services, no telemetry, works offline                  | Done       | The content policy blocks everything from outside                                 |
-| Low memory and processor use                                             | Partly     | 10,000 assets are searched in about 30 ms. Will be measured with files before 1.0 |
-| Health checks                                                            | Done       | `docker/healthcheck.ts`                                                           |
-| Not root                                                                 | Done       | `docker/smoke-test.sh`                                                            |
-| Backup, restore and upgrade                                              | Done       | `test/backup.test.ts`, `test/migrate.test.ts`                                     |
-| Offline copies of a backup, downloaded in the browser                    | Done       | Uploading them again, too. `test/backup.test.ts`, `e2e/server.spec.ts`            |
-| Guides for Unraid, Proxmox, TrueNAS, HexOS, Portainer, Synology and QNAP | Partly     | [Written](install.md). Only Unraid has been tried on real hardware                |
-| Logo and WebUI link in Unraid                                            | Done       | Labels in the `Dockerfile`, checked by `docker/smoke-test.sh`                     |
-| Unraid template                                                          | Before 1.0 |                                                                                   |
+| Requirement                                                              | Status     | Where                                                                                                                          |
+| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Images for AMD64 and ARM64                                               | Done       | Built and tested on both kinds of machine by `checks.yml`                                                                      |
+| Docker Compose file                                                      | Done       | `docker-compose.yml`                                                                                                           |
+| Published to GitHub's registry                                           | Done       | `publish.yml`. Test images today, and releases from 0.1.0                                                                      |
+| Data kept when a container is replaced                                   | Done       | `docker/smoke-test.sh`                                                                                                         |
+| Ports, variables and folders can be changed                              | Done       | [Configuration](configuration.md), `test/config.test.ts`                                                                       |
+| Reverse proxies and HTTPS                                                | Done       | [HTTPS](https.md), `test/proxy.test.ts`                                                                                        |
+| No cloud, no paid services, no telemetry, works offline                  | Done       | The content policy blocks everything from outside                                                                              |
+| Low memory and processor use                                             | Partly     | 10,000 assets are searched in about 30 ms. A photo from a phone takes [about a second](decisions/0009-photos-and-documents.md) |
+| Health checks                                                            | Done       | `docker/healthcheck.ts`                                                                                                        |
+| Not root                                                                 | Done       | `docker/smoke-test.sh`                                                                                                         |
+| Backup, restore and upgrade                                              | Done       | `test/backup.test.ts`, `test/migrate.test.ts`                                                                                  |
+| Offline copies of a backup, downloaded in the browser                    | Done       | Uploading them again, too. `test/backup.test.ts`, `e2e/server.spec.ts`                                                         |
+| Guides for Unraid, Proxmox, TrueNAS, HexOS, Portainer, Synology and QNAP | Partly     | [Written](install.md). Only Unraid has been tried on real hardware                                                             |
+| Logo and WebUI link in Unraid                                            | Done       | Labels in the `Dockerfile`, checked by `docker/smoke-test.sh`                                                                  |
+| Unraid template                                                          | Before 1.0 |                                                                                                                                |
 
 ## 4. Assets
 
@@ -45,7 +45,7 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 | ----------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
 | Create, view, change, copy, archive and delete assets | Done                | `test/assets.test.ts`, `e2e/assets.spec.ts`                        |
 | Identification, ownership, places, money and notes    | Done                | Same files                                                         |
-| Photos, receipts, manuals and other files             | 0.2                 |                                                                    |
+| Photos, receipts, manuals and other files             | Done                | `test/files.test.ts`, `e2e/files.spec.ts`                          |
 | Custom categories, fields, statuses and templates     | Partly              | Categories and statuses are done. Fields and templates come in 0.2 |
 | Individual items and quantities                       | Done                | `test/assets.test.ts`                                              |
 | Depreciation and value history                        | 0.2, reports in 0.6 |                                                                    |
@@ -185,7 +185,7 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 | Safe migrations, with a backup first                                | Done   | `test/migrate.test.ts`            |
 | Warning when two people edit the same thing                         | Done   | `test/households.test.ts`         |
 | Nothing secret in logs or the repository                            | Done   | `src/server/logger.ts`            |
-| Safe uploads and private downloads                                  | 0.2    |                                   |
+| Safe uploads and private downloads                                  | Done   | `test/files.test.ts`              |
 
 ## 20. API
 

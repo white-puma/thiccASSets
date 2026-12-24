@@ -10,7 +10,7 @@ ThiccASSets is a self-hosted app for the things in your home: what you own, wher
 
 ## Where it stands
 
-> **Version 0.1 is the foundation. You cannot add assets in it yet.** Assets and locations come with 0.2, and people who like to try unfinished things can already use them in the [`edge` image](docs/install.md#which-image-to-use).
+> **Version 0.1 is the foundation. You cannot add assets in it yet.** Assets, locations and photos come with 0.2, and people who like to try unfinished things can already use them in the [`edge` image](docs/install.md#which-image-to-use).
 
 | Works now                                                      | Planned                                                                      |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
