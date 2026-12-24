@@ -174,7 +174,8 @@
     "addLocationText": "Start with your home, then its rooms, then shelves and boxes.",
     "addAsset": "Add your first asset",
     "addAssetText": "Anything you want to find again, insure, or keep track of.",
-    "recent": "Added last"
+    "recent": "Added last",
+    "noneCreate": "Ask somebody to send you an invitation link, or start with a household of your own."
   },
   "people": {
     "title": "People",
@@ -225,12 +226,39 @@
     "sessionEnded": "That device was signed out",
     "unknownDevice": "Unknown device"
   },
+  "deletion": {
+    "panel": "Delete your account",
+    "panelText": "You can no longer sign in, and what you keep private is deleted.",
+    "open": "Delete account",
+    "title": "Delete your account?",
+    "text": "Your password, your own saved views and everything you keep private are deleted for good. What you added for a household stays there, and so does your name in its history. Older backups still have all of it.",
+    "titleOf": "Delete the account of {{name}}?",
+    "textOf": "Their password, their own saved views and everything they keep private are deleted for good. What they added for a household stays there, and so does their name in its history. Older backups still have all of it. Enter your own password to continue.",
+    "households": "Nobody else is in these households, so they are deleted too, with everything in them:",
+    "householdsOf": "Nobody but {{name}} is in these households, so they are deleted too, with everything in them:",
+    "onlyAdmin": "You are the only administrator of {{list}}. Make somebody else one first, under Settings → Members.",
+    "onlyAdminOf": "{{name}} is the only administrator of {{list}}. Somebody else there has to become one first.",
+    "lastSystemAdmin": "You are the only server administrator. Make somebody else one first, under Server → Accounts.",
+    "lastSystemAdminOf": "{{name}} is the only server administrator.",
+    "delete": "Delete my account",
+    "deleteOf": "Delete this account",
+    "deleted": "Your account is deleted",
+    "deletedOf": "The account of {{name}} is deleted"
+  },
   "householdSettings": {
     "leaveTitle": "Leave this household",
     "leaveText": "You lose access to everything in it. Your name stays in its history.",
     "leave": "Leave household",
     "leaveConfirm": "Leave {{name}}?",
-    "readOnly": "Only an administrator can change these."
+    "readOnly": "Only an administrator can change these.",
+    "leaveFirst": "To delete the household itself, remove everybody else first.",
+    "deleteTitle": "Delete this household",
+    "deleteText": "You are the only one in it. Everything in it is deleted for good, and only an older backup still has it.",
+    "delete": "Delete household",
+    "deleteConfirm": "Delete {{name}}?",
+    "deleted": "{{name}} is deleted",
+    "anotherTitle": "Another household",
+    "anotherText": "Keep a holiday home, a boat or a club apart, with its own locations and people."
   },
   "members": {
     "title": "Members",
@@ -341,7 +369,10 @@
       "template_updated": "changed the template {{target}}",
       "template_deleted": "deleted the template {{target}}",
       "assets_imported_one": "added {{count}} asset from a spreadsheet",
-      "assets_imported_other": "added {{count}} assets from a spreadsheet"
+      "assets_imported_other": "added {{count}} assets from a spreadsheet",
+      "household_deleted": "deleted the household {{target}}",
+      "user_deleted": "deleted the account of {{target}}",
+      "server_setting_changed": "changed the server's settings"
     }
   },
   "admin": {
@@ -374,14 +405,17 @@
     "updated": "Account of {{name}} updated",
     "linkTitle": "Send {{name}} this link",
     "linkText": "It works once, for 24 hours. Anybody who has it can take over the account, so send it privately.",
-    "linkLabel": "Password reset link"
+    "linkLabel": "Password reset link",
+    "delete": "Delete account"
   },
   "adminHouseholds": {
     "intro": "You can see names here, but only members can open what is inside.",
     "members_one": "{{count}} member",
     "members_other": "{{count}} members",
     "create": "Add household",
-    "created": "{{name}} was added"
+    "created": "{{name}} was added",
+    "open": "Everybody with an account can create households",
+    "openHelp": "Otherwise only server administrators can."
   },
   "backups": {
     "intro": "A backup holds everything: the database, uploaded files and settings. Download one to another device now and then, in case this server fails.",

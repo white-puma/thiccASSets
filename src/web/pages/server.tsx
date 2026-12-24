@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet } from '@tanstack/react-router';
-import { EllipsisVertical, Plus } from 'lucide-react';
+import { EllipsisVertical } from 'lucide-react';
 import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
@@ -9,15 +9,16 @@ import {
   type Backup,
   type backupDownloadSchema,
   confirmPasswordSchema,
-  householdSettingsSchema,
   type resetLinkSchema,
 } from '../../shared/schemas.ts';
 import { ActivityList } from '../components/ActivityList.tsx';
-import { HouseholdFields } from '../components/HouseholdFields.tsx';
+import { DeleteAccountDialog } from '../components/Deletion.tsx';
+import { NewHousehold } from '../components/NewHousehold.tsx';
 import { PageTitle, Tabs } from '../components/Shell.tsx';
 import {
   Badge,
   Button,
+  CheckField,
   type Confirmation,
   ConfirmDialog,
   CopyLink,
@@ -34,8 +35,8 @@ import {
 import { api } from '../lib/api.ts';
 import { useClock } from '../lib/clock.ts';
 import { errorText, useForm } from '../lib/form.ts';
-import { queries, refresh, type Status } from '../lib/queries.ts';
-import { formatBytes, guessSettings } from '../lib/regional.ts';
+import { queries, refresh, type Status, useMe } from '../lib/queries.ts';
+import { formatBytes } from '../lib/regional.ts';
 
 export function ServerLayout() {
   const { t } = useTranslation();
@@ -68,8 +69,10 @@ export function ServerLayout() {
 
 export function UsersPage() {
   const { t } = useTranslation();
+  const me = useMe();
   const toast = useToast();
   const users = useQuery(queries.adminUsers);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [link, setLink] = useState<{ name: string; url: string } | null>(null);
 
@@ -124,6 +127,8 @@ export function UsersPage() {
               run: () => update(user, { disabled: true }),
             }),
         },
+    // Your own is under Settings, with everything else about you.
+    ...(user.id === me.id ? [] : [{ label: t('adminUsers.delete'), run: () => setDeleting(user) }]),
   ];
 
   if (users.isPending) return <Loading />;
@@ -161,6 +166,16 @@ export function UsersPage() {
       >
         {link && <CopyLink label={t('adminUsers.linkLabel')} url={link.url} />}
       </Dialog>
+      <DeleteAccountDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        somebody={deleting}
+        onDeleted={async () => {
+          await refresh(['admin'], ['household']);
+          toast(t('deletion.deletedOf', { name: deleting?.name }));
+          setDeleting(null);
+        }}
+      />
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
     </Panel>
   );
@@ -171,19 +186,13 @@ export function UsersPage() {
 export function HouseholdsPage() {
   const { t } = useTranslation();
   const households = useQuery(queries.adminHouseholds);
-  const [adding, setAdding] = useState(false);
   if (households.isPending) return <Loading />;
   if (households.error) return <LoadFailed error={households.error} retry={households.refetch} />;
   return (
     <Panel
       title={t('admin.households')}
       intro={t('adminHouseholds.intro')}
-      action={
-        <Button onClick={() => setAdding(true)}>
-          <Plus aria-hidden className="size-5" />
-          {t('adminHouseholds.create')}
-        </Button>
-      }
+      action={<NewHousehold />}
     >
       <ul className="divide-y divide-line">
         {households.data.map((household) => (
@@ -195,34 +204,40 @@ export function HouseholdsPage() {
           </li>
         ))}
       </ul>
-      <Dialog open={adding} onClose={() => setAdding(false)} title={t('adminHouseholds.create')}>
-        <NewHouseholdForm onDone={() => setAdding(false)} />
-      </Dialog>
+      <WhoCreates />
     </Panel>
   );
 }
 
-function NewHouseholdForm({ onDone }: { onDone: () => void }) {
+function WhoCreates() {
   const { t } = useTranslation();
   const toast = useToast();
-  const form = useForm({
-    schema: householdSettingsSchema,
-    initial: { name: '', ...guessSettings() },
-    onSubmit: async (values) => {
-      await api.post('/households', values);
-      await refresh(['admin', 'households'], ['me']);
-      toast(t('adminHouseholds.created', { name: values.name }));
-      onDone();
-    },
-  });
+  const settings = useQuery(queries.serverSettings);
+  /** What somebody just chose, until the server has it. */
+  const [saving, setSaving] = useState<boolean | null>(null);
+  const change = async (openHouseholds: boolean) => {
+    if (saving !== null) return;
+    setSaving(openHouseholds);
+    try {
+      await api.patch('/admin/settings', { openHouseholds });
+      toast(t('app.saved'));
+    } catch (error) {
+      toast(errorText(error), 'danger');
+    }
+    await refresh(['admin', 'settings']);
+    setSaving(null);
+  };
+  if (!settings.data) return null;
   return (
-    <form onSubmit={form.submit} noValidate className="grid gap-4">
-      {form.failure && <Notice tone="danger">{form.failure}</Notice>}
-      <HouseholdFields field={form.field} />
-      <Button type="submit" busy={form.busy} className="justify-self-end">
-        {t('adminHouseholds.create')}
-      </Button>
-    </form>
+    <div className="border-t border-line pt-3">
+      <CheckField
+        label={t('adminHouseholds.open')}
+        help={t('adminHouseholds.openHelp')}
+        checked={saving ?? settings.data.openHouseholds}
+        aria-disabled={saving !== null}
+        onChange={change}
+      />
+    </div>
   );
 }
 

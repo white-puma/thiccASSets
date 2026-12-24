@@ -20,9 +20,17 @@ import {
   type Theme,
 } from '../../shared/schemas.ts';
 import { ActivityList } from '../components/ActivityList.tsx';
+import { ConfirmWithPassword, DeleteAccountDialog } from '../components/Deletion.tsx';
 import { HouseholdFields } from '../components/HouseholdFields.tsx';
+import { NewHousehold } from '../components/NewHousehold.tsx';
 import { GuestAccess, useShares } from '../components/Sharing.tsx';
-import { PageTitle, Tabs, useHousehold, useHouseholdState } from '../components/Shell.tsx';
+import {
+  PageTitle,
+  Tabs,
+  useGoodbye,
+  useHousehold,
+  useHouseholdState,
+} from '../components/Shell.tsx';
 import {
   Badge,
   Button,
@@ -77,6 +85,7 @@ export function ProfilePage() {
       <EmailPanel />
       <PasswordPanel />
       <SessionsPanel />
+      <DeletePanel />
     </div>
   );
 }
@@ -265,6 +274,33 @@ function SessionsPanel() {
   );
 }
 
+function DeletePanel() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const goodbye = useGoodbye();
+  const [open, setOpen] = useState(false);
+  return (
+    <Panel
+      title={t('deletion.panel')}
+      intro={t('deletion.panelText')}
+      action={
+        <Button look="danger" onClick={() => setOpen(true)}>
+          {t('deletion.open')}
+        </Button>
+      }
+    >
+      <DeleteAccountDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onDeleted={async () => {
+          await goodbye();
+          toast(t('deletion.deleted'));
+        }}
+      />
+    </Panel>
+  );
+}
+
 // Household -------------------------------------------------------------------
 
 export function HouseholdPage() {
@@ -277,8 +313,6 @@ function HouseholdForm() {
   const { t } = useTranslation();
   const { household, can } = useHousehold();
   const toast = useToast();
-  const navigate = useNavigate();
-  const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const editable = can('household.manage');
   const { id, version, createdAt: _, ...settings } = household;
   const form = useForm({
@@ -290,20 +324,6 @@ function HouseholdForm() {
       toast(t('app.saved'));
     },
   });
-  const askLeave = () =>
-    setConfirming({
-      title: t('householdSettings.leaveConfirm', { name: household.name }),
-      text: [t('householdSettings.leaveText'), can('assets.write') && t('privacy.leaveText')]
-        .filter(Boolean)
-        .join(' '),
-      action: t('householdSettings.leave'),
-      danger: true,
-      run: async () => {
-        await api.delete(`/households/${id}/membership`);
-        await navigate({ to: '/' });
-        await refresh(['me']);
-      },
-    });
   return (
     <div className="grid gap-6">
       <Panel
@@ -320,17 +340,106 @@ function HouseholdForm() {
           )}
         </form>
       </Panel>
+      <AnotherHousehold />
+      <LeavePanel />
+    </div>
+  );
+}
+
+function AnotherHousehold() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const { choose } = useHouseholdState();
+  const navigate = useNavigate();
+  if (!me.canCreateHouseholds) return null;
+  return (
+    <Panel
+      title={t('householdSettings.anotherTitle')}
+      intro={t('householdSettings.anotherText')}
+      action={
+        <NewHousehold
+          onCreated={async ({ id }) => {
+            choose(id);
+            await navigate({ to: '/' });
+          }}
+        />
+      }
+    />
+  );
+}
+
+/** Whoever is alone in a household cannot leave it behind, and deletes it instead. */
+function LeavePanel() {
+  const { t } = useTranslation();
+  const { household, can } = useHousehold();
+  const { id, name } = household;
+  const toast = useToast();
+  const navigate = useNavigate();
+  const members = useQuery({ ...queries.members(id), enabled: can('members.read') });
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const askLeave = () =>
+    setConfirming({
+      title: t('householdSettings.leaveConfirm', { name }),
+      text: [t('householdSettings.leaveText'), can('assets.write') && t('privacy.leaveText')]
+        .filter(Boolean)
+        .join(' '),
+      action: t('householdSettings.leave'),
+      danger: true,
+      run: async () => {
+        await api.delete(`/households/${id}/membership`);
+        await navigate({ to: '/' });
+        await refresh(['me']);
+      },
+    });
+  if (can('household.manage') && members.isPending) return null;
+  if (can('household.manage') && members.data?.length === 1) {
+    return (
       <Panel
-        title={t('householdSettings.leaveTitle')}
-        intro={t('householdSettings.leaveText')}
+        title={t('householdSettings.deleteTitle')}
+        intro={t('householdSettings.deleteText')}
         action={
-          <Button look="danger" onClick={askLeave}>
-            {t('householdSettings.leave')}
+          <Button look="danger" onClick={() => setDeleting(true)}>
+            {t('householdSettings.delete')}
           </Button>
         }
-      />
+      >
+        <Dialog
+          open={deleting}
+          onClose={() => setDeleting(false)}
+          title={t('householdSettings.deleteConfirm', { name })}
+          text={t('householdSettings.deleteText')}
+        >
+          <ConfirmWithPassword
+            action={t('householdSettings.delete')}
+            onConfirm={async (password) => {
+              await api.post(`/households/${id}/deletion`, { password });
+              await navigate({ to: '/' });
+              await refresh(['me'], ['admin']);
+              toast(t('householdSettings.deleted', { name }));
+            }}
+          />
+        </Dialog>
+      </Panel>
+    );
+  }
+  return (
+    <Panel
+      title={t('householdSettings.leaveTitle')}
+      intro={[
+        t('householdSettings.leaveText'),
+        can('household.manage') && t('householdSettings.leaveFirst'),
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      action={
+        <Button look="danger" onClick={askLeave}>
+          {t('householdSettings.leave')}
+        </Button>
+      }
+    >
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
-    </div>
+    </Panel>
   );
 }
 

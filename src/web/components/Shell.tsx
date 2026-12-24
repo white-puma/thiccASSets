@@ -96,8 +96,17 @@ function HouseholdPicker({ id }: { id: string }) {
   );
 }
 
-function useSignOut() {
+/** Forgets everything about whoever was signed in. */
+export function useGoodbye() {
   const navigate = useNavigate();
+  return async () => {
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'status' });
+    await navigate({ to: '/sign-in' });
+  };
+}
+
+function useSignOut() {
+  const goodbye = useGoodbye();
   const toast = useToast();
   return async () => {
     try {
@@ -106,8 +115,7 @@ function useSignOut() {
       toast(errorText(error), 'danger');
       return;
     }
-    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'status' });
-    await navigate({ to: '/sign-in' });
+    await goodbye();
   };
 }
 

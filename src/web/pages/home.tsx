@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AssetRow } from '../components/AssetList.tsx';
 import { CatalogProvider, useCatalog } from '../components/Catalog.tsx';
+import { NewHousehold } from '../components/NewHousehold.tsx';
 import { SearchField } from '../components/SearchField.tsx';
 import { PageTitle, useHousehold, useHouseholdState } from '../components/Shell.tsx';
 import { Panel } from '../components/ui.tsx';
@@ -14,12 +15,16 @@ import { SharedWithMe } from './shared.tsx';
 export function HomePage() {
   const { t } = useTranslation();
   const me = useMe();
-  const { current } = useHouseholdState();
+  const { current, choose } = useHouseholdState();
   return (
     <>
       <PageTitle title={t('home.greeting', { name: me.name })} />
       {!current ? (
-        <Panel title={t('home.none')} intro={t('home.noneText')} />
+        <Panel
+          title={t('home.none')}
+          intro={t(me.canCreateHouseholds ? 'home.noneCreate' : 'home.noneText')}
+          action={<NewHousehold onCreated={({ id }) => choose(id)} />}
+        />
       ) : current.can('assets.read') ? (
         <CatalogProvider>
           <Overview />

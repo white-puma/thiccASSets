@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import type { z } from 'zod';
 import type {
+  AccountDeletion,
   AdminUser,
   Asset,
   AssetFilters,
@@ -23,6 +24,7 @@ import type {
   Policy,
   PrivateCount,
   SavedView,
+  ServerSettings,
   SessionInfo,
   Share,
   SharedAsset,
@@ -142,6 +144,13 @@ export const queries = {
   adminUsers: get<AdminUser[]>(['admin', 'users'], '/admin/users'),
   adminHouseholds: get<AdminHousehold[]>(['admin', 'households'], '/admin/households'),
   backups: get<BackupStatus>(['admin', 'backups'], '/admin/backups'),
+  serverSettings: get<ServerSettings>(['admin', 'settings'], '/admin/settings'),
+  /** Asked again each time, because it says what is about to be deleted. */
+  deletion: (path: string) => ({
+    ...get<AccountDeletion>(['deletion', path], path),
+    staleTime: 0,
+    gcTime: 0,
+  }),
   storage: get<Storage>(['admin', 'storage'], '/admin/storage'),
 };
 
