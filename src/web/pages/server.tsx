@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Outlet } from '@tanstack/react-router';
+import { Link, Outlet } from '@tanstack/react-router';
 import { EllipsisVertical, Plus } from 'lucide-react';
 import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -49,6 +49,7 @@ export function ServerLayout() {
           { to: '/server', label: t('admin.users') },
           { to: '/server/households', label: t('admin.households') },
           { to: '/server/backups', label: t('admin.backups') },
+          { to: '/server/storage', label: t('admin.storage') },
           { to: '/server/activity', label: t('admin.activity') },
         ]}
       />
@@ -479,6 +480,63 @@ export function BackupsPage() {
       >
         <UploadBackup onDone={() => setUploading(false)} />
       </Dialog>
+    </Panel>
+  );
+}
+
+// Storage ---------------------------------------------------------------------
+
+export function StoragePage() {
+  const { t } = useTranslation();
+  const storage = useQuery(queries.storage);
+  if (storage.isPending) return <Loading />;
+  if (storage.error) return <LoadFailed error={storage.error} retry={storage.refetch} />;
+  const { freeBytes, totalBytes, databaseBytes, households, backups, uploadLimit } = storage.data;
+  const files = households.reduce((sum, { sizeBytes }) => sum + sizeBytes, 0);
+  const rows = [
+    {
+      name: t('storage.free'),
+      text: t('storage.freeOf', { total: formatBytes(totalBytes) }),
+      size: freeBytes,
+    },
+    { name: t('storage.database'), text: t('storage.databaseText'), size: databaseBytes },
+    {
+      name: t('admin.backups'),
+      text: (
+        <Link to="/server/backups" className="font-semibold text-brand-ink underline">
+          {t('storage.backups', { count: backups.count })}
+        </Link>
+      ),
+      size: backups.sizeBytes,
+    },
+    ...households.map(({ name, files, sizeBytes }) => ({
+      name,
+      text: t('storage.files', { count: files }),
+      size: sizeBytes,
+    })),
+  ];
+  return (
+    <Panel title={t('admin.storage')} intro={t('storage.intro')}>
+      <div className="grid gap-4">
+        {backups.freeBytes < databaseBytes + files && (
+          <Notice tone="danger">{t('storage.low')}</Notice>
+        )}
+        <ul className="divide-y divide-line">
+          {rows.map(({ name, text, size }, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two households can have the same name
+            <li key={index} className="flex items-center justify-between gap-3 py-3">
+              <span className="grid min-w-0 gap-0.5">
+                <span className="font-semibold wrap-anywhere">{name}</span>
+                <span className="text-muted">{text}</span>
+              </span>
+              <span className="shrink-0 font-semibold">{formatBytes(size)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="max-w-prose text-muted">
+          {t('storage.limit', { size: formatBytes(uploadLimit) })}
+        </p>
+      </div>
     </Panel>
   );
 }

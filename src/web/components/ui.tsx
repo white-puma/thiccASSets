@@ -245,7 +245,7 @@ export function Menu({
         <DropdownMenu.Content
           align="end"
           sideOffset={4}
-          className="z-40 min-w-60 rounded-xl border border-line bg-panel p-1 shadow-xl"
+          className="z-50 min-w-60 rounded-xl border border-line bg-panel p-1 shadow-xl"
         >
           {items.map((item) => (
             <DropdownMenu.Item
@@ -386,7 +386,7 @@ const SHEET =
   'fixed z-50 grid max-h-[90dvh] gap-4 overflow-y-auto bg-panel p-5 shadow-xl inset-x-0 bottom-0 rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(32rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6';
 
 /** Puts the keyboard back where it was once a dialog closes, or on the page if that is gone. */
-function useReturnFocus() {
+export function useReturnFocus() {
   const opener = useRef<Element | null>(null);
   return {
     onOpenAutoFocus: () => {

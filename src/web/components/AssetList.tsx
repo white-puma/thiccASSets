@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { Package } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AssetSummary, BulkChange } from '../../shared/schemas.ts';
@@ -14,6 +15,7 @@ import {
 } from '../lib/queries.ts';
 import { useCatalog } from './Catalog.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from './choices.tsx';
+import { Thumb } from './Files.tsx';
 import { LocationPicker } from './LocationPicker.tsx';
 import { useHousehold } from './Shell.tsx';
 import {
@@ -161,6 +163,9 @@ export function AssetRow({
           className="size-5 shrink-0 cursor-pointer accent-brand after:absolute after:inset-0"
         />
       )}
+      <Thumb fileId={asset.photoId}>
+        <Package aria-hidden className="size-6" />
+      </Thumb>
       <div className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {onToggle ? (

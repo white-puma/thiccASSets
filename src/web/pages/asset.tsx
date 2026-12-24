@@ -7,6 +7,7 @@ import {
   type Asset,
   type AuditEntry,
   type BulkChange,
+  type FileKind,
   moveAssetSchema,
   type Stock,
   setStockSchema,
@@ -14,6 +15,7 @@ import {
 } from '../../shared/schemas.ts';
 import { isAway, isLow, quantityOf } from '../components/AssetList.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
+import { Documents, Photos } from '../components/Files.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
@@ -185,8 +187,10 @@ function AssetView({ asset }: { asset: Asset }) {
             </div>
           </Notice>
         )}
+        <Photos asset={asset} editable={editable} />
         <Where asset={asset} editable={editable} />
         <Facts asset={asset} />
+        <Documents asset={asset} editable={editable} />
         <History asset={asset} />
       </div>
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
@@ -711,6 +715,13 @@ function useDescribe(): (entry: AuditEntry) => string[] {
               })
             : t('assets.history.changed', { field });
         });
+      }
+      case 'asset.file_added':
+      case 'asset.file_changed':
+      case 'asset.file_deleted': {
+        const kind = t(`files.kinds.${detail.kind as FileKind}`);
+        const what = action.slice('asset.file_'.length) as 'added' | 'changed' | 'deleted';
+        return [t(`files.history.${what}`, { kind, name: String(detail.file) })];
       }
       case 'asset.archived':
         return [t('assets.history.archived')];

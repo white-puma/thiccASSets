@@ -16,6 +16,13 @@ import {
 import { fold } from '../../shared/text.ts';
 import { useCatalog } from '../components/Catalog.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from '../components/choices.tsx';
+import {
+  ChosenPhoto,
+  PICTURES,
+  PickFiles,
+  UploadProgress,
+  useUpload,
+} from '../components/Files.tsx';
 import { LocationDialog, LocationPicker } from '../components/LocationPicker.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
@@ -173,6 +180,8 @@ function AssetForm({
   const money = useMemo(currencies, []);
   const another = useRef(false);
   const [addingLocation, setAddingLocation] = useState(false);
+  const [photos, setPhotos] = useState<File[]>([]);
+  const upload = useUpload();
   const path = `/households/${household.id}/assets`;
 
   const form = useForm({
@@ -183,6 +192,10 @@ function AssetForm({
       const saved = editing
         ? await api.put<Asset>(`${path}/${editing.id}`, { ...values, version: editing.version })
         : await api.post<Asset>(path, values);
+      if (photos.length > 0) {
+        await upload.send(saved.id, photos, 'photo');
+        setPhotos([]);
+      }
       toast(editing ? t('app.saved') : t('assets.created', { name: saved.name }));
       if (another.current) {
         const { name: _, assetTag: __, serialNumber: ___, barcode: ____, ...kept } = form.values;
@@ -300,6 +313,30 @@ function AssetForm({
                   {...text('stock.spot')}
                 />
               )}
+            </div>
+          )}
+          {!editing && (
+            <div className="grid gap-3">
+              <p className="font-semibold">{t('files.photos')}</p>
+              {photos.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {photos.map((file, index) => (
+                    <ChosenPhoto
+                      // biome-ignore lint/suspicious/noArrayIndexKey: two photos can have the same name
+                      key={index}
+                      file={file}
+                      onRemove={() => setPhotos(photos.filter((photo) => photo !== file))}
+                    />
+                  ))}
+                </ul>
+              )}
+              <PickFiles
+                label={t('files.choosePhotos')}
+                accept={PICTURES}
+                disabled={form.busy}
+                onPick={(files) => setPhotos([...photos, ...files])}
+              />
+              <UploadProgress upload={upload} />
             </div>
           )}
         </div>

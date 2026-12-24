@@ -31,6 +31,7 @@ import {
   HouseholdsPage,
   ServerActivityPage,
   ServerLayout,
+  StoragePage,
   UsersPage,
 } from './pages/server.tsx';
 import {
@@ -207,6 +208,7 @@ const serverPages = [
   createRoute({ getParentRoute: () => server, path: '/', component: UsersPage }),
   createRoute({ getParentRoute: () => server, path: '/households', component: HouseholdsPage }),
   createRoute({ getParentRoute: () => server, path: '/backups', component: BackupsPage }),
+  createRoute({ getParentRoute: () => server, path: '/storage', component: StoragePage }),
   createRoute({ getParentRoute: () => server, path: '/activity', component: ServerActivityPage }),
 ];
 

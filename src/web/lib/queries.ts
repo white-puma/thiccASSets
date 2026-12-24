@@ -17,6 +17,7 @@ import type {
   Person,
   SessionInfo,
   statusSchema,
+  storageSchema,
   Tag,
 } from '../../shared/schemas.ts';
 import { ApiError, api } from './api.ts';
@@ -34,6 +35,7 @@ export const queryClient = new QueryClient({
 export type Status = z.infer<typeof statusSchema>;
 export type AuditPage = z.infer<typeof auditPageSchema>;
 export type BackupStatus = z.infer<typeof backupStatusSchema>;
+export type Storage = z.infer<typeof storageSchema>;
 export type AssetPage = z.infer<typeof assetPageSchema>;
 export type AssetFilters = Partial<Omit<AssetQuery, 'offset' | 'limit'>>;
 export type AdminHousehold = z.infer<typeof adminHouseholdSchema>;
@@ -79,6 +81,7 @@ export const queries = {
   adminUsers: get<AdminUser[]>(['admin', 'users'], '/admin/users'),
   adminHouseholds: get<AdminHousehold[]>(['admin', 'households'], '/admin/households'),
   backups: get<BackupStatus>(['admin', 'backups'], '/admin/backups'),
+  storage: get<Storage>(['admin', 'storage'], '/admin/storage'),
 };
 
 /** For pages that are only shown to somebody signed in. */
