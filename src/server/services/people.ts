@@ -43,20 +43,28 @@ export function createPerson(
   householdId: string,
   input: PersonInput,
 ): Person {
-  return db.transaction((tx) => {
-    const row = tx
-      .insert(person)
-      .values({ ...input, householdId })
-      .returning()
-      .get();
-    recordAudit(tx, {
-      householdId,
-      actor,
-      action: 'person.created',
-      target: { type: 'person', id: row.id, name: row.name },
-    });
-    return toPerson(row);
+  return db.transaction((tx) => addPerson(tx, actor, householdId, input));
+}
+
+/** The same, as a part of something bigger that may already have chosen the ID. */
+export function addPerson(
+  tx: Tx,
+  actor: Actor,
+  householdId: string,
+  input: PersonInput & { id?: string },
+): Person {
+  const row = tx
+    .insert(person)
+    .values({ ...input, householdId })
+    .returning()
+    .get();
+  recordAudit(tx, {
+    householdId,
+    actor,
+    action: 'person.created',
+    target: { type: 'person', id: row.id, name: row.name },
   });
+  return toPerson(row);
 }
 
 export function updatePerson(

@@ -52,7 +52,10 @@ function Entry({ entry }: { entry: AuditEntry }) {
     <li className="grid gap-0.5 py-3 sm:flex sm:justify-between sm:gap-6">
       <span>
         <strong>{entry.actorName}</strong>{' '}
-        {t(`activity.actions.${key}`, { target: entry.targetName ?? '' })}
+        {t(`activity.actions.${key}`, {
+          target: entry.targetName ?? '',
+          count: Number(entry.detail.count ?? 0),
+        })}
       </span>
       <time dateTime={entry.createdAt} className="shrink-0 text-muted">
         {clock(entry.createdAt)}

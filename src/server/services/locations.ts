@@ -106,22 +106,30 @@ export function createLocation(
   householdId: string,
   input: LocationInput,
 ): Location {
-  return db.transaction((tx) => {
-    assertLocation(tx, householdId, input.parentId, 'parentId');
-    const row = tx
-      .insert(location)
-      .values({ ...input, householdId })
-      .returning()
-      .get();
-    recordAudit(tx, {
-      householdId,
-      actor,
-      action: 'location.created',
-      target: { type: 'location', id: row.id, name: row.name },
-      detail: { path: locationPath(tx, row.id) },
-    });
-    return toLocation(row, 0);
+  return db.transaction((tx) => addLocation(tx, actor, householdId, input));
+}
+
+/** The same, as a part of something bigger that may already have chosen the ID. */
+export function addLocation(
+  tx: Tx,
+  actor: Actor,
+  householdId: string,
+  input: LocationInput & { id?: string },
+): Location {
+  assertLocation(tx, householdId, input.parentId, 'parentId');
+  const row = tx
+    .insert(location)
+    .values({ ...input, householdId })
+    .returning()
+    .get();
+  recordAudit(tx, {
+    householdId,
+    actor,
+    action: 'location.created',
+    target: { type: 'location', id: row.id, name: row.name },
+    detail: { path: locationPath(tx, row.id) },
   });
+  return toLocation(row, 0);
 }
 
 export function updateLocation(

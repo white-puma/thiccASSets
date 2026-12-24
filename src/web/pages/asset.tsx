@@ -3,6 +3,7 @@ import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { EllipsisVertical, Minus, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatMoney } from '../../shared/money.ts';
 import {
   type Asset,
   type AuditEntry,
@@ -39,7 +40,6 @@ import {
 import { ApiError, api } from '../lib/api.ts';
 import { useClock } from '../lib/clock.ts';
 import { errorText, useForm } from '../lib/form.ts';
-import { formatMoney } from '../lib/money.ts';
 import { type AuditPage, queries, refresh } from '../lib/queries.ts';
 import { formatDate } from '../lib/regional.ts';
 import en from '../locales/en.json';

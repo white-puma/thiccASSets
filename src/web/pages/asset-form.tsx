@@ -3,6 +3,7 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { moneyText, parseMoney } from '../../shared/money.ts';
 import {
   type Asset,
   type AssetInput,
@@ -47,7 +48,6 @@ import {
 } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
 import { useForm } from '../lib/form.ts';
-import { moneyText, parseMoney } from '../lib/money.ts';
 import { queries, refresh } from '../lib/queries.ts';
 import { currencies } from '../lib/regional.ts';
 

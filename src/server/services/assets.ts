@@ -27,9 +27,9 @@ import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts
 import { type Actor, recordAudit, SYSTEM_ACTOR } from './audit.ts';
 import { describeFieldChanges, fieldValuesOf, readFieldValues, setFieldValues } from './fields.ts';
 import { filesOf, photosOf } from './files.ts';
-import { removeUnusedTags, setTags } from './lists.ts';
+import { addTags, removeUnusedTags, setTags, tagIds } from './lists.ts';
 import { assertLocation, insideOf, locationPath } from './locations.ts';
-import { indexAsset, inList, matches } from './search.ts';
+import { indexAsset, inList, matches, searchText } from './search.ts';
 
 type Row = typeof asset.$inferSelect;
 interface Scope {
@@ -213,6 +213,16 @@ export function listAssets(
   };
 }
 
+/** The same assets with everything about them. For an export, which asks for a page at a time. */
+export function exportAssets(
+  db: Tx,
+  householdId: string,
+  query: AssetQuery,
+): { assets: Asset[]; total: number } {
+  const page = listAssets(db, householdId, query);
+  return { ...page, assets: page.assets.map(({ id }) => getAsset(db, householdId, id)) };
+}
+
 // Checking and preparing -----------------------------------------------------
 
 /** Refuses anything from another household, and anything that does not exist. */
@@ -276,8 +286,7 @@ function columns(tx: Tx, householdId: string, input: AssetInput, before?: Row) {
   };
 }
 
-function setCoOwners(tx: Tx, assetId: string, ownerId: string | null, personIds: string[]): void {
-  tx.delete(coOwner).where(eq(coOwner.assetId, assetId)).run();
+function addCoOwners(tx: Tx, assetId: string, ownerId: string | null, personIds: string[]): void {
   for (const personId of new Set(personIds)) {
     if (personId !== ownerId) tx.insert(coOwner).values({ assetId, personId }).run();
   }
@@ -294,52 +303,80 @@ const touch = (tx: Tx, assetId: string, change: Partial<Row> = {}) =>
     .where(eq(asset.id, assetId))
     .run();
 
-export function createAsset(
-  db: Db,
-  actor: Actor,
-  householdId: string,
-  { stock: place, ...input }: CreateAsset,
-): Asset {
+export function createAsset(db: Db, actor: Actor, householdId: string, input: CreateAsset): Asset {
   return db.transaction((tx) => {
     assertReferences(tx, householdId, input);
-    assertLocation(tx, householdId, place.locationId, 'stock.locationId');
+    assertLocation(tx, householdId, input.stock.locationId, 'stock.locationId');
     assertTagIsFree(tx, householdId, input.assetTag);
-    const fields = readFieldValues(tx, householdId, input.fields);
-    const counter = tx
-      .update(household)
-      .set({ nextAssetNumber: sql`${household.nextAssetNumber} + 1` })
-      .where(eq(household.id, householdId))
-      .returning({ next: household.nextAssetNumber })
-      .get();
-    const number = (counter?.next ?? 2) - 1;
-    const single = input.tracking === 'single';
-    const row = tx
-      .insert(asset)
-      .values({
-        ...columns(tx, householdId, input),
-        homeLocationId: single ? (input.homeLocationId ?? place.locationId) : null,
-        householdId,
-        number,
-        searchText: '',
-      })
-      .returning()
-      .get();
-    tx.insert(stock)
-      .values({ ...place, quantity: single ? 1 : place.quantity, assetId: row.id, householdId })
-      .run();
-    setTags(tx, householdId, row.id, input.tags);
-    setCoOwners(tx, row.id, input.ownerId, input.coOwnerIds);
-    setFieldValues(tx, row.id, fields);
-    indexAsset(tx, row.id);
-    recordAudit(tx, {
-      householdId,
-      actor,
-      action: 'asset.created',
-      target: targetOf(row),
-      detail: { to: locationPath(tx, place.locationId) },
-    });
-    return getAsset(tx, householdId, row.id);
+    const id = insertAsset(
+      tx,
+      { householdId, actor },
+      { ...input, fields: readFieldValues(tx, householdId, input.fields) },
+      { to: locationPath(tx, input.stock.locationId) },
+    );
+    return getAsset(tx, householdId, id);
   });
+}
+
+function nextNumber(tx: Tx, householdId: string): number {
+  const counter = tx
+    .update(household)
+    .set({ nextAssetNumber: sql`${household.nextAssetNumber} + 1` })
+    .where(eq(household.id, householdId))
+    .returning({ next: household.nextAssetNumber })
+    .get();
+  return (counter?.next ?? 2) - 1;
+}
+
+/** New assets get numbers above this one from now on. */
+export function skipNumbers(tx: Tx, householdId: string, upTo: number): void {
+  tx.update(household)
+    .set({ nextAssetNumber: sql`max(${household.nextAssetNumber}, ${upTo} + 1)` })
+    .where(eq(household.id, householdId))
+    .run();
+}
+
+/** Adds an asset that has been checked before, and gives its ID. */
+export function insertAsset(
+  tx: Tx,
+  { householdId, actor }: Scope,
+  { stock: place, ...input }: CreateAsset,
+  /** What its history says about where it comes from. */
+  detail: Record<string, unknown>,
+  {
+    tags = tagIds(tx, householdId),
+    number,
+  }: {
+    /** Saves looking them up for each of many assets. */
+    tags?: Map<string, string>;
+    /** One that is free, instead of the next one. */
+    number?: number | null;
+  } = {},
+): string {
+  const single = input.tracking === 'single';
+  const values = {
+    ...columns(tx, householdId, input),
+    homeLocationId: single ? (input.homeLocationId ?? place.locationId) : null,
+    householdId,
+    number: number ?? nextNumber(tx, householdId),
+  };
+  const row = tx
+    .insert(asset)
+    .values({ ...values, searchText: searchText(values, []) })
+    .returning({ id: asset.id, name: asset.name })
+    .get();
+  tx.insert(stock)
+    .values({ ...place, quantity: single ? 1 : place.quantity, assetId: row.id, householdId })
+    .run();
+  addTags(tx, householdId, row.id, input.tags, tags);
+  addCoOwners(tx, row.id, input.ownerId, input.coOwnerIds);
+  if (Object.keys(input.fields).length > 0) {
+    setFieldValues(tx, row.id, input.fields);
+    indexAsset(tx, row.id);
+  }
+  const target = targetOf(row);
+  recordAudit(tx, { householdId, actor, action: 'asset.created', target, detail });
+  return row.id;
 }
 
 /** What changed, in words that still make sense after a person or category is gone. */
@@ -407,7 +444,8 @@ export function updateAsset(
       .where(eq(asset.id, assetId))
       .run();
     setTags(tx, householdId, assetId, input.tags);
-    setCoOwners(tx, assetId, input.ownerId, input.coOwnerIds);
+    tx.delete(coOwner).where(eq(coOwner.assetId, assetId)).run();
+    addCoOwners(tx, assetId, input.ownerId, input.coOwnerIds);
     setFieldValues(tx, assetId, fields);
     indexAsset(tx, assetId);
     const after = getAsset(tx, householdId, assetId);

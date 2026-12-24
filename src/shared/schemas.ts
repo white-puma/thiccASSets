@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ROLES } from './access.ts';
+import { MAX_IMPORT_ROWS, SHEET_COLUMNS } from './spreadsheet.ts';
 
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
@@ -480,6 +481,10 @@ export const assetPageSchema = z.object({
   assets: z.array(assetSummarySchema),
   total: z.number().int(),
 });
+export const assetExportSchema = z.object({
+  assets: z.array(assetSchema),
+  total: z.number().int(),
+});
 
 export const moveAssetSchema = z.object({
   /** Where it is taken from. Only needed for a quantity kept in several locations. */
@@ -512,6 +517,68 @@ export const bulkAssetsSchema = z.object({
   ]),
 });
 export type BulkChange = z.infer<typeof bulkAssetsSchema>['change'];
+
+// Spreadsheets ---------------------------------------------------------------
+
+/** What a column holds: a detail of an asset, one of the household's own fields, or `keep`. */
+const sheetKey = z.union([
+  z.enum(SHEET_COLUMNS),
+  /** Goes in the notes, with the name of the column in front of it. */
+  z.literal('keep'),
+  z.string().max(80).startsWith('fields.'),
+]);
+export const importSchema = z.object({
+  columns: z
+    .array(z.object({ key: sheetKey, header: z.string().trim().max(200) }))
+    .min(1)
+    .max(200),
+  /** One value for each column. Numbers from a spreadsheet are best sent as numbers. */
+  rows: z
+    .array(z.array(z.union([z.string().max(32_767), z.number(), z.null()])).max(200))
+    .min(1)
+    .max(MAX_IMPORT_ROWS),
+  /** Adds the locations, categories and people that are not there yet. */
+  addMissing: z.boolean().default(true),
+  /** The location that new locations go in. */
+  parentId: id.nullable().default(null),
+  /** Also adds what looks the same as an asset that is there already. */
+  addDuplicates: z.boolean().default(false),
+});
+export type ImportInput = z.infer<typeof importSchema>;
+
+/**
+ * Why a value goes in the notes instead of its own place: there is nothing by that name, there are
+ * several, it cannot be read as a date, price or number, it is too long, or it is already in use.
+ */
+export const IMPORT_REMARKS = ['unknown', 'several', 'unreadable', 'tooLong', 'taken'] as const;
+export type ImportRemark = (typeof IMPORT_REMARKS)[number];
+export const importReportSchema = z.object({
+  rows: z.array(
+    z.object({
+      /** `joined` belongs to another row with the same number, and is in another location. */
+      outcome: z.enum(['add', 'duplicate', 'noName', 'joined']),
+      name: z.string(),
+      category: z.string().nullable(),
+      location: z.string().nullable(),
+      quantity: z.number().int().nullable(),
+      unit: z.string(),
+      purchaseDate: z.string().nullable(),
+      purchasePrice: z.number().int().nullable(),
+      currency: z.string(),
+      /** What it looks the same as: an asset, or an earlier row of the spreadsheet. */
+      sameAs: z.object({ id, number: z.number().int(), name: z.string() }).nullable(),
+      sameAsRow: z.number().int().nullable(),
+      remarks: z.array(z.object({ column: z.number().int(), reason: z.enum(IMPORT_REMARKS) })),
+    }),
+  ),
+  /** What would be added. */
+  assets: z.number().int(),
+  locations: z.array(z.string()),
+  categories: z.array(z.string()),
+  people: z.array(z.string()),
+});
+export type ImportReport = z.infer<typeof importReportSchema>;
+export const importedSchema = z.object({ assets: z.number().int() });
 
 // Templates ------------------------------------------------------------------
 

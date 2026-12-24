@@ -137,17 +137,25 @@ export function createCategory(
   householdId: string,
   input: CategoryInput,
 ): Category {
-  return db.transaction((tx) => {
-    assertParent(tx, householdId, input.parentId);
-    const { id, name } = tx
-      .insert(category)
-      .values({ ...input, householdId })
-      .returning()
-      .get();
-    const target = { type: 'category', id, name };
-    recordAudit(tx, { householdId, actor, action: 'category.created', target });
-    return getCategory(tx, householdId, id);
-  });
+  return db.transaction((tx) => addCategory(tx, actor, householdId, input));
+}
+
+/** The same, as a part of something bigger that may already have chosen the ID. */
+export function addCategory(
+  tx: Tx,
+  actor: Actor,
+  householdId: string,
+  input: CategoryInput & { id?: string },
+): Category {
+  assertParent(tx, householdId, input.parentId);
+  const { id, name } = tx
+    .insert(category)
+    .values({ ...input, householdId })
+    .returning()
+    .get();
+  const target = { type: 'category', id, name };
+  recordAudit(tx, { householdId, actor, action: 'category.created', target });
+  return getCategory(tx, householdId, id);
 }
 
 export function updateCategory(
@@ -336,7 +344,25 @@ export function listTags(db: Tx, householdId: string): Tag[] {
 
 /** Tags appear when somebody first types them and go away with the last asset that has them. */
 export function setTags(tx: Tx, householdId: string, assetId: string, names: string[]): void {
-  const existing = new Map(listTags(tx, householdId).map((t) => [fold(t.name), t.id]));
+  tx.delete(tagging).where(eq(tagging.assetId, assetId)).run();
+  addTags(tx, householdId, assetId, names, tagIds(tx, householdId));
+  removeUnusedTags(tx, householdId);
+}
+
+/** The household's tags by name, for `addTags`. */
+export function tagIds(tx: Tx, householdId: string): Map<string, string> {
+  const rows = tx.select().from(tag).where(eq(tag.householdId, householdId)).all();
+  return new Map(rows.map((row) => [fold(row.name), row.id]));
+}
+
+/** For a new asset, which has none yet. Tags that are new go in `existing` as well. */
+export function addTags(
+  tx: Tx,
+  householdId: string,
+  assetId: string,
+  names: string[],
+  existing: Map<string, string>,
+): void {
   const wanted = new Set<string>();
   for (const name of names) {
     let id = existing.get(fold(name));
@@ -346,9 +372,7 @@ export function setTags(tx: Tx, householdId: string, assetId: string, names: str
     }
     wanted.add(id);
   }
-  tx.delete(tagging).where(eq(tagging.assetId, assetId)).run();
   for (const tagId of wanted) tx.insert(tagging).values({ assetId, tagId }).run();
-  removeUnusedTags(tx, householdId);
 }
 
 export function removeUnusedTags(tx: Tx, householdId: string): void {

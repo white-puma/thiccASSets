@@ -50,6 +50,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "drizzle-kit": "^0.31.11",
+    "hucre": "^1.4.0",
     "i18next": "^27.2.16",
     "lucide-react": "^1.94.0",
     "pino-pretty": "^13.2.0",

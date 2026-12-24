@@ -1,10 +1,14 @@
 import {
+  assetExportSchema,
   assetPageSchema,
   assetQuerySchema,
   assetSchema,
   auditPageSchema,
   bulkAssetsSchema,
   createAssetSchema,
+  importedSchema,
+  importReportSchema,
+  importSchema,
   moveAssetSchema,
   pageQuerySchema,
   setStockSchema,
@@ -15,6 +19,7 @@ import {
   createAsset,
   deleteForGood,
   emptyTrash,
+  exportAssets,
   getAsset,
   listAssets,
   moveAsset,
@@ -22,6 +27,7 @@ import {
   updateAsset,
 } from '../../services/assets.ts';
 import { listAudit } from '../../services/audit.ts';
+import { checkImport, importAssets } from '../../services/import.ts';
 import { currentHousehold, currentSession } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
@@ -84,6 +90,58 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       const { ids, change } = request.body;
       changeAssets(db, currentSession(request).user, householdId, ids, change);
       return reply.status(204).send(null);
+    },
+  );
+
+  api.get(
+    `${base}/assets/export`,
+    {
+      config: read,
+      schema: {
+        tags,
+        summary: 'The same as the search, with everything about each asset',
+        params,
+        querystring: assetQuerySchema,
+        response: { 200: assetExportSchema },
+      },
+    },
+    (request) => exportAssets(db, currentHousehold(request).householdId, request.query),
+  );
+
+  // Thousands of rows take more room than any other request.
+  const bodyLimit = 32 * 1024 * 1024;
+  api.post(
+    `${base}/assets/import/check`,
+    {
+      config: write,
+      bodyLimit,
+      schema: {
+        tags,
+        summary: 'What an import would add, row by row. Changes nothing.',
+        params,
+        body: importSchema,
+        response: { 200: importReportSchema },
+      },
+    },
+    (request) => checkImport(db, currentHousehold(request).householdId, request.body),
+  );
+
+  api.post(
+    `${base}/assets/import`,
+    {
+      config: write,
+      bodyLimit,
+      schema: {
+        tags,
+        summary: 'Add many assets at once, from the rows of a spreadsheet',
+        params,
+        body: importSchema,
+        response: { 200: importedSchema },
+      },
+    },
+    (request) => {
+      const { householdId } = currentHousehold(request);
+      return importAssets(db, currentSession(request).user, householdId, request.body);
     },
   );
 

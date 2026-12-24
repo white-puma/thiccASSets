@@ -19,7 +19,27 @@ import { insideOf } from './locations.ts';
 export const inList = (column: SQL, ids: string[]) =>
   sql`${column} in (select value from json_each(${JSON.stringify(ids)}))`;
 
-/** Writes down an asset's own words, for `matches`. Every change of them ends with this. */
+type Row = typeof asset.$inferSelect;
+const WORDS = [
+  'name',
+  'assetTag',
+  'manufacturer',
+  'brand',
+  'model',
+  'serialNumber',
+  'barcode',
+  'retailer',
+  'description',
+  'notes',
+] as const satisfies (keyof Row)[];
+
+/** An asset's own words, and what is in the household's own fields, the way `matches` wants them. */
+export const searchText = (
+  row: Pick<Row, 'number' | (typeof WORDS)[number]>,
+  values: string[],
+): string => fold([`#${row.number}`, ...WORDS.map((key) => row[key]), ...values].join('\n'));
+
+/** Writes those words down again. Every change of them ends with this. */
 export function indexAsset(tx: Tx, assetId: string): void {
   const row = tx.select().from(asset).where(eq(asset.id, assetId)).get();
   if (!row) return;
@@ -34,23 +54,10 @@ export function indexAsset(tx: Tx, assetId: string): void {
       ),
     )
     .all();
-  const words = [
-    `#${row.number}`,
-    row.name,
-    row.assetTag,
-    row.manufacturer,
-    row.brand,
-    row.model,
-    row.serialNumber,
-    row.barcode,
-    row.retailer,
-    row.description,
-    row.notes,
-    ...values.map(({ value }) => value),
-  ];
+  const words = values.map(({ value }) => value);
   tx.update(asset)
     // Not a change that anybody made, so it does not count as one.
-    .set({ searchText: fold(words.join('\n')), updatedAt: row.updatedAt })
+    .set({ searchText: searchText(row, words), updatedAt: row.updatedAt })
     .where(eq(asset.id, assetId))
     .run();
 }

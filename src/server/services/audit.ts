@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { AuditEntry } from '../../shared/schemas.ts';
 import type { SessionUser } from '../auth/auth.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -47,6 +47,8 @@ export function listAudit(
         householdId === null ? isNull(auditLog.householdId) : eq(auditLog.householdId, householdId),
         targetId ? eq(auditLog.targetId, targetId) : undefined,
         page.before ? lt(auditLog.id, page.before) : undefined,
+        // One line says that somebody imported 800 assets. Each asset's own history has the rest.
+        targetId ? undefined : sql`json_extract(${auditLog.detail}, '$.imported') is null`,
       ),
     )
     .orderBy(desc(auditLog.id))
