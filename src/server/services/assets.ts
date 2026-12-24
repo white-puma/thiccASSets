@@ -9,6 +9,7 @@ import {
   type MoveAsset,
   NONE,
   type Stock,
+  TRASH_DAYS,
 } from '../../shared/schemas.ts';
 import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -28,8 +29,6 @@ import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts
 import { type Actor, recordAudit, SYSTEM_ACTOR } from './audit.ts';
 import { removeUnusedTags, setTags } from './lists.ts';
 import { assertLocation, insideOf, locationPath } from './locations.ts';
-
-export const TRASH_DAYS = 30;
 
 type Row = typeof asset.$inferSelect;
 interface Scope {
@@ -665,28 +664,34 @@ export function changeAssets(
 
 // Trash ----------------------------------------------------------------------
 
-/** Deletes one asset for good. It has to be in the trash already. */
+/** Deletes for good what is in the trash and matches. Says how many assets that were. */
+function purge(tx: Tx, actor: Actor, which: SQL | undefined): number {
+  const gone = tx
+    .delete(asset)
+    .where(and(isNotNull(asset.deletedAt), which))
+    .returning()
+    .all();
+  for (const row of gone) {
+    const { householdId } = row;
+    recordAudit(tx, { householdId, actor, action: 'asset.deleted', target: targetOf(row) });
+  }
+  for (const id of new Set(gone.map((row) => row.householdId))) removeUnusedTags(tx, id);
+  return gone.length;
+}
+
 export function deleteForGood(db: Db, actor: Actor, householdId: string, assetId: string): void {
   db.transaction((tx) => {
-    const row = getRow(tx, householdId, assetId);
-    if (!row.deletedAt) throw notFound('That asset');
-    tx.delete(asset).where(eq(asset.id, assetId)).run();
-    removeUnusedTags(tx, householdId);
-    recordAudit(tx, { householdId, actor, action: 'asset.deleted', target: targetOf(row) });
+    const { id } = getRow(tx, householdId, assetId);
+    if (purge(tx, actor, eq(asset.id, id)) === 0) throw notFound('That asset');
   });
+}
+
+export function emptyTrash(db: Db, actor: Actor, householdId: string): void {
+  db.transaction((tx) => purge(tx, actor, eq(asset.householdId, householdId)));
 }
 
 /** Runs every night. */
 export function emptyOldTrash(db: Db, now: Date): void {
   const limit = new Date(now.getTime() - TRASH_DAYS * 24 * 60 * 60 * 1000);
-  const old = lt(asset.deletedAt, limit);
-  db.transaction((tx) => {
-    const gone = tx.delete(asset).where(old).returning().all();
-    for (const row of gone) {
-      const target = targetOf(row);
-      const { householdId } = row;
-      recordAudit(tx, { householdId, actor: SYSTEM_ACTOR, action: 'asset.deleted', target });
-    }
-    for (const id of new Set(gone.map((row) => row.householdId))) removeUnusedTags(tx, id);
-  });
+  db.transaction((tx) => purge(tx, SYSTEM_ACTOR, lt(asset.deletedAt, limit)));
 }

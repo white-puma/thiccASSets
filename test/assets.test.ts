@@ -362,6 +362,23 @@ test('the trash gives assets back, and empties itself after 30 days', async () =
   expect((await add({ name: 'Next' })).number).toBe(2);
 });
 
+test('emptying the trash leaves everything else alone', async () => {
+  const { server, admin, base, add, find } = await furnished();
+  const other = (await admin.post('/households', { ...SETTINGS, name: 'Next Door' })).body.id;
+  const theirs = (await admin.post(`/households/${other}/assets`, { name: 'Theirs' })).body.id;
+  await admin.delete(`/households/${other}/assets/${theirs}`);
+  await add({ name: 'Kept' });
+  for (const name of ['One', 'Two']) {
+    await admin.delete(`${base}/assets/${(await add({ name })).id}`);
+  }
+  expect((await admin.delete(`${base}/trash`)).status).toBe(204);
+  expect(await find('view=trash')).toEqual([]);
+  expect(await find('')).toEqual(['Kept']);
+  expect((await admin.get(`/households/${other}/assets?view=trash`)).body.total).toBe(1);
+  const rows = server.running.db.$client.prepare('select count(*) from stock').pluck().get();
+  expect(rows).toBe(2);
+});
+
 test('categories and statuses can be changed without losing assets', async () => {
   const { admin, base, add } = await furnished();
   const tools = await idOf(admin, `${base}/categories`, 'Tools');

@@ -366,6 +366,9 @@ export const assetSchema = assetSummarySchema.extend({
 });
 export type Asset = z.infer<typeof assetSchema>;
 
+/** How long the trash keeps an asset before it is deleted for good. */
+export const TRASH_DAYS = 30;
+
 /** Which assets to list: the ones at home, the ones put aside, or one of the special groups. */
 export const ASSET_VIEWS = ['current', 'gone', 'archived', 'trash'] as const;
 export type AssetView = (typeof ASSET_VIEWS)[number];

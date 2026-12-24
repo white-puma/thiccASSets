@@ -14,6 +14,7 @@ import {
   changeAssets,
   createAsset,
   deleteForGood,
+  emptyTrash,
   getAsset,
   listAssets,
   moveAsset,
@@ -129,6 +130,23 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       const { householdId } = currentHousehold(request);
       const { user } = currentSession(request);
       changeAssets(db, user, householdId, [request.params.assetId], { action: 'trash' });
+      return reply.status(204).send(null);
+    },
+  );
+
+  api.delete(
+    `${base}/trash`,
+    {
+      config: { access: { household: 'trash.empty' } },
+      schema: {
+        tags,
+        summary: 'Delete everything in the trash for good',
+        params,
+        response: { 204: noContent },
+      },
+    },
+    async (request, reply) => {
+      emptyTrash(db, currentSession(request).user, currentHousehold(request).householdId);
       return reply.status(204).send(null);
     },
   );
