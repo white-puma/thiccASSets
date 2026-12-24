@@ -1,5 +1,5 @@
 import * as tar from 'tar';
-import { checkPage, expect, openMenu, setUp, test } from './fixtures.ts';
+import { checkPage, expect, openMenu, PASSWORD, setUp, test } from './fixtures.ts';
 
 test('backing up and restoring from the interface', async ({ page }) => {
   await setUp(page);
@@ -57,6 +57,36 @@ test('downloading a backup after confirming the password', async ({ page }) => {
 
   await page.goto('/server/activity');
   await expect(page.getByText('downloaded a backup')).toBeVisible();
+});
+
+test('uploading a backup that was downloaded before', async ({ page }) => {
+  await setUp(page);
+  await page.goto('/server/backups');
+  await page.getByRole('button', { name: 'Back up now' }).click();
+  await page.getByRole('button', { name: /^Download the backup/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Current password').fill(PASSWORD);
+  const arriving = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download' }).click();
+  const file = await (await arriving).path();
+  await page.getByRole('button', { name: /^Delete the backup/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('There are no backups yet')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Upload a backup' }).click();
+  await checkPage(page, 'backup-upload');
+  const wrong = { name: 'holiday.gz', mimeType: 'application/gzip', buffer: Buffer.from('no') };
+  await dialog.getByLabel('Backup file').setInputFiles(wrong);
+  await dialog.getByRole('button', { name: 'Upload a backup' }).click();
+  await expect(dialog.getByText('This backup cannot be used.')).toBeVisible();
+  await dialog.getByLabel('Backup file').setInputFiles(file);
+  await dialog.getByRole('button', { name: 'Upload a backup' }).click();
+  await expect(page.getByText('The backup is ready to restore')).toBeVisible();
+  await expect(page.getByText('Uploaded ·')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Restore the backup/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 20_000 });
 });
 
 test('a password reset link', async ({ page, browser }) => {

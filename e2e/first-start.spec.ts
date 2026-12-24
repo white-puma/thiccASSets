@@ -1,4 +1,4 @@
-import { checkPage, expect, PASSWORD, setUp, test } from './fixtures.ts';
+import { checkPage, expect, householdPath, PASSWORD, send, setUp, test } from './fixtures.ts';
 
 test('a new user sets up ThiccASSets from an empty server', async ({ page }) => {
   await page.goto('/people');
@@ -59,11 +59,27 @@ test('the dark theme is readable and remembered', async ({ page }) => {
   await expect(page.getByText('Changes saved')).toBeVisible();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  for (const path of ['/', '/people', '/settings', '/settings/members', '/server/backups']) {
+  const { id } = await send<{ id: string }>(page, 'POST', `${await householdPath(page)}/assets`, {
+    name: 'Cordless drill',
+    purchasePrice: 24950,
+    tags: ['power tools'],
+  });
+  for (const path of [
+    '/',
+    '/assets',
+    '/assets/new',
+    `/assets/${id}`,
+    '/locations',
+    '/people',
+    '/settings',
+    '/settings/lists',
+    '/settings/members',
+    '/server/backups',
+  ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0);
-    await checkPage(page, `dark${path.replaceAll('/', '-')}`);
+    await checkPage(page, `dark${path.replace(id, 'one').replaceAll('/', '-')}`);
   }
 });
 

@@ -61,6 +61,9 @@ test('inviting somebody, who then sees only what their role allows', async ({ pa
   await expect(sam.getByText('Alex Peach')).toBeVisible();
   await expect(sam.getByRole('button', { name: 'Add person' })).toHaveCount(0);
   await expect(sam.getByRole('link', { name: 'Server' })).toHaveCount(0);
+  await openMenu(sam, 'Assets');
+  await expect(sam.getByText('No assets yet')).toBeVisible();
+  await expect(sam.getByRole('link', { name: 'Add asset' })).toHaveCount(0);
   await sam.goto('/settings/household');
   await expect(sam.getByLabel('Household name')).toBeDisabled();
   await sam.goto('/server/backups');
@@ -75,6 +78,12 @@ test('inviting somebody, who then sees only what their role allows', async ({ pa
   await checkPage(page, 'members');
   await sam.goto('/people');
   await expect(sam.getByRole('button', { name: 'Add person' })).toBeVisible();
+
+  await page.getByLabel('Role of Sam').selectOption('Guest');
+  await expect(page.getByText('Sam is now: Guest')).toBeVisible();
+  await sam.goto('/assets');
+  await expect(sam.getByText('Nothing has been shared with you yet.')).toBeVisible();
+  await expect(sam.getByRole('link', { name: 'Assets', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Remove Sam' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();

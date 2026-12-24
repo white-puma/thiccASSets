@@ -70,6 +70,36 @@ export async function setUp(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Hello, Alex Peach' })).toBeVisible();
 }
 
+/** On a phone, some pages are behind "More". */
 export async function openMenu(page: Page, name: string): Promise<void> {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+  const menu = page.getByRole('navigation', { name: 'Main' });
+  await expect(menu).toBeVisible();
+  const link = menu.getByRole('link', { name });
+  if (await link.isVisible()) return link.click();
+  await menu.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+/** Sends a request as the person signed in, to prepare what a test is not about. */
+export function send<T>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
+  return page.evaluate(
+    async ([method, path, body]) => {
+      const response = await fetch(`/api/v1${path}`, {
+        method: String(method),
+        ...(body !== undefined && {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response.status === 204 ? null : response.json();
+    },
+    [method, path, body],
+  );
+}
+
+/** The address of the first household of the person signed in. */
+export async function householdPath(page: Page): Promise<string> {
+  const me = await send<{ memberships: { household: { id: string } }[] }>(page, 'GET', '/me');
+  return `/households/${me.memberships[0]?.household.id}`;
 }

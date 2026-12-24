@@ -16,7 +16,7 @@ finish() {
   docker rm -f "$name" >/dev/null 2>&1 || true
   # The files belong to the container's user, so a container has to give them back first.
   docker run --rm --entrypoint chown -v "$data:/data" "$image" -R "$(id -u):$(id -g)" /data || true
-  rm -rf "$data" "$jar"
+  rm -rf "$data" "$jar" "$data.tar.gz"
   exit "$status"
 }
 trap finish EXIT
@@ -82,6 +82,13 @@ api "$url/api/v1/session" -d '{"email": "alex@example.com", "password": "correct
 people="$(api "$url/api/v1/households/$household/people")"
 grep -q Alex <<<"$people" || fail "the restored data is not there"
 grep -q "Added later" <<<"$people" && fail "the restore changed nothing"
+
+step "a downloaded backup comes back in through the browser's way"
+token="$(api "$url/api/v1/admin/backups/$backup/download" -d '{"password": "correct horse battery"}' | cut -d'"' -f4)"
+api -o "$data.tar.gz" "$url/api/v1/admin/backup-downloads/$token"
+docker exec "$name" rm "/data/backups/$backup"
+curl -fsS -b "$jar" -H "Origin: $url" -H 'Content-Type: application/gzip' "$url/api/v1/admin/backups/upload" \
+  --data-binary "@$data.tar.gz" | grep -q '"kind":"uploaded"' || fail "the upload was refused"
 
 step "a folder that belonged to somebody else, then a container that never has root"
 docker rm -f "$name" >/dev/null
