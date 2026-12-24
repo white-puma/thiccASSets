@@ -109,18 +109,18 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 12. People and households
 
-| Requirement                                                             | Status      | Where                                           |
-| ----------------------------------------------------------------------- | ----------- | ----------------------------------------------- |
-| Accounts, secure sign-in, profiles and password management              | Done        | `test/setup-and-accounts.test.ts`               |
-| Password reset without an email server                                  | Done        | Same file, and `e2e/server.spec.ts`             |
-| Household invitations                                                   | Done        | `test/households.test.ts`                       |
-| Roles: system administrator, administrator, member, read only and guest | Done        | `test/permissions.test.ts`                      |
-| Independent households on one server, and people in several             | Done        | Same file                                       |
-| Access enforced by the server                                           | Done        | Every route, for every role                     |
-| Shared and private assets and tasks                                     | 0.2 and 0.5 |                                                 |
-| Notification preferences                                                | 0.4         |                                                 |
-| Two-factor sign-in, OpenID Connect and passkeys                         | 0.6         |                                                 |
-| Deleting an account                                                     | Partly      | Accounts can be disabled. Deleting comes in 0.2 |
+| Requirement                                                             | Status                             | Where                                                                                                                        |
+| ----------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Accounts, secure sign-in, profiles and password management              | Done                               | `test/setup-and-accounts.test.ts`                                                                                            |
+| Password reset without an email server                                  | Done                               | Same file, and `e2e/server.spec.ts`                                                                                          |
+| Household invitations                                                   | Done                               | `test/households.test.ts`                                                                                                    |
+| Roles: system administrator, administrator, member, read only and guest | Done                               | `test/permissions.test.ts`                                                                                                   |
+| Independent households on one server, and people in several             | Done                               | Same file                                                                                                                    |
+| Access enforced by the server                                           | Done                               | Every route, for every role                                                                                                  |
+| Shared and private assets and tasks                                     | Assets are done, tasks come in 0.5 | [Private items and guests](decisions/0013-private-items-guests-and-views.md). `test/private.test.ts`, `test/sharing.test.ts` |
+| Notification preferences                                                | 0.4                                |                                                                                                                              |
+| Two-factor sign-in, OpenID Connect and passkeys                         | 0.6                                |                                                                                                                              |
+| Deleting an account                                                     | Partly                             | Accounts can be disabled. Deleting comes in 0.2                                                                              |
 
 ## 13. Import and export
 
@@ -141,10 +141,10 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 15. Search, labels and scanning
 
-| Requirement                                          | Status                          |
-| ---------------------------------------------------- | ------------------------------- |
-| Search, filters, sorting and saved views             | Partly. Saved views come in 0.2 |
-| QR codes, printable labels and scanning with a phone | 0.3                             |
+| Requirement                                          | Status                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------- |
+| Search, filters, sorting and saved views             | Done, also for a household's own fields. `test/views.test.ts` |
+| QR codes, printable labels and scanning with a phone | 0.3                                                           |
 
 ## 16. More for assets
 
@@ -181,6 +181,7 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 | ------------------------------------------------------------------- | ------ | --------------------------------- |
 | Password hashing, sessions, input checks, rate limits and audit log | Done   | `test/setup-and-accounts.test.ts` |
 | No household can read another's records                             | Done   | `test/permissions.test.ts`        |
+| No administrator can read what others keep private                  | Done   | `test/private.test.ts`            |
 | Protection against forged requests                                  | Done   | `test/setup-and-accounts.test.ts` |
 | Safe migrations, with a backup first                                | Done   | `test/migrate.test.ts`            |
 | Warning when two people edit the same thing                         | Done   | `test/households.test.ts`         |

@@ -27,6 +27,10 @@ What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/
 - Insurance policies under **Assets → ⋮ → Insurance**: what they cover, when they renew, and whether you are insured for enough to replace it all
 - Related assets: parts, accessories, spare parts, consumables and kits. Moving something can take along what belongs to it
 - **Assets → ⋮ → Find copies** shows what may have been added twice, and the form for a new asset says so too
+- Private assets that only you can see, not even household administrators. Whoever runs the server can still reach them in the database and in backups
+- Sharing a location or single assets with guests, who can look at them but do not see prices, serial numbers, notes, receipts or history
+- Saved views: a search with its filters and order under a name, for yourself or for everybody in the household
+- Filtering and sorting by your own fields
 - A page under **Server → Storage** that shows what takes room
 - Uploading a downloaded backup in the browser, so that moving to a new server needs no copying of files
 

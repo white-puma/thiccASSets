@@ -16,5 +16,6 @@ Why ThiccASSets is built the way it is. Each decision is short, and stays here e
 | [10](0010-fields-and-templates.md)               | A household's own fields, and templates                           | Accepted |
 | [11](0011-spreadsheets.md)                       | Importing and exporting spreadsheets                              | Accepted |
 | [12](0012-value-insurance-and-related-assets.md) | Value over time, insurance, related assets and copies             | Accepted |
+| [13](0013-private-items-guests-and-views.md)     | Private items, guests and saved views                             | Accepted |
 
 To propose one, copy the shape of an existing file and open a pull request.

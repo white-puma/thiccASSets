@@ -17,6 +17,8 @@ The interface uses the same API that integrations will. It is described by an Op
 - `POST …/assets/import/check` says what the rows of a spreadsheet would become, and `POST …/assets/import` adds them. `GET …/assets/export` gives every detail of the assets that a search finds.
 - `POST …/assets/{id}/valuations` says what an asset was worth on a day. `currentValue` is the latest of those. An estimate is not in the answer: work it out from `purchasePrice`, `purchaseDate` and `depreciation`.
 - `…/assets/{id}/links` has related assets, `…/insurance` has policies with what they cover, and `GET …/assets/copies` lists what may have been added twice.
+- `isPrivate` on an asset means that only you can see it. Somebody else's private asset is a `404` for everybody. `POST …/assets/bulk` with the action `privacy` changes it for assets you added.
+- `…/shares` says what each guest sees. A guest reads `GET …/shared`, and not `…/assets`. `…/views` has saved views, whose `filters` are what `GET …/assets` takes.
 - To add a photo or document, send the file itself to `POST …/assets/{assetId}/files?kind=photo&name=…` as `application/octet-stream`.
 - Records with a `version` need it sent back with a change. If somebody else changed the record first, the answer is `409` with the code `conflict`.
 - Errors all look alike. `code` is stable and `message` is for people:

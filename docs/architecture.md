@@ -58,16 +58,17 @@ config: {
 - The check runs before the route's own code. Services then read only records with that household's ID.
 - Somebody outside a household gets the same "not found" as for a household that does not exist, so addresses reveal nothing.
 - Server administrators manage accounts, households and backups, and see how much room each household takes. They do not see inside a household they do not belong to. Somebody with access to the server's disk or to a backup file can, of course, read everything, so downloading a backup [asks for the password again](decisions/0007-downloading-backups.md).
+- **Private assets** belong to one account, whatever the role of anybody else. `src/server/services/visibility.ts` is [the only place that says who sees an asset](decisions/0013-private-items-guests-and-views.md), and services cannot read assets without saying for whom.
 - The interface hides what a role cannot do, but only as a courtesy.
 
 The permission tests read the list of routes from the running app, so a new route is tested without anybody remembering to add it.
 
-| Role          | Now                                                                                                   | Later                             |
-| ------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Administrator | Everything in the household, including members, settings, activity and emptying the trash             |                                   |
-| Member        | Manage assets, locations, categories, statuses, fields, templates and the list of people. See members | Manage loans and tasks            |
-| Read only     | See all of that, and change nothing                                                                   |                                   |
-| Guest         | See the household's name                                                                              | See only what is shared with them |
+| Role          | Now                                                                                                                           | Later                  |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Administrator | Everything in the household except what others keep private, including members, settings, activity and emptying the trash     |                        |
+| Member        | Manage assets, locations, categories, statuses, fields, templates and the list of people. Choose what guests see. See members | Manage loans and tasks |
+| Read only     | See all of that, and change nothing but their own saved views                                                                 |                        |
+| Guest         | See what is shared with them, without prices, serial numbers, notes, receipts or history                                      |                        |
 
 ## Data
 
@@ -80,7 +81,7 @@ IDs are UUIDv7, so they sort by time and reveal nothing about how many records e
 | `household`, `membership`                       | Households, and each person's role in them                                                                                         |
 | `person`                                        | Anybody who owns, borrows or looks after something, with or without an account                                                     |
 | `location`                                      | The tree of locations. Each one says what kind it is and what it is inside                                                         |
-| `asset`                                         | One item, or a number of the same thing                                                                                            |
+| `asset`                                         | One item, or a number of the same thing. Also says who added it, and to whom it is private                                         |
 | `stock`                                         | [Where each asset is](decisions/0008-where-assets-are.md), and how many are there                                                  |
 | `co_owner`, `tag`, `tagging`                    | Who else owns an asset, and its tags                                                                                               |
 | `category`, `status`                            | Lists each household can change. A status can mean that something is gone                                                          |
@@ -91,6 +92,8 @@ IDs are UUIDv7, so they sort by time and reveal nothing about how many records e
 | `asset_link`                                    | Which two assets belong together, and whether one is a part, accessory, spare part or consumable of the other, or in its kit       |
 | `not_copy`                                      | Pairs of assets that look the same, and that somebody said are different things                                                    |
 | `policy`, `insured_asset`                       | Insurance policies, and what is covered by those that cover only chosen assets                                                     |
+| `share`                                         | Which location or asset is [shared with which guest](decisions/0013-private-items-guests-and-views.md)                             |
+| `saved_view`                                    | A search with its filters and order, under a name                                                                                  |
 | `audit_log`                                     | Who changed what, and when. Also the history of each asset                                                                         |
 | `job`                                           | When each scheduled job runs next, and how the last run went                                                                       |
 | `schema_migration`                              | Which migrations have run                                                                                                          |
