@@ -16,7 +16,7 @@ finish() {
   docker rm -f "$name" >/dev/null 2>&1 || true
   # The files belong to the container's user, so a container has to give them back first.
   docker run --rm --entrypoint chown -v "$data:/data" "$image" -R "$(id -u):$(id -g)" /data || true
-  rm -rf "$data" "$jar" "$data.tar.gz"
+  rm -rf "$data" "$jar" "$data.file" "$data.tar.gz"
   exit "$status"
 }
 trap finish EXIT
@@ -38,6 +38,10 @@ run() {
 owner() { docker exec "$name" stat -c %u:%g /data/thiccassets.sqlite; }
 api() { curl -fsS -b "$jar" -c "$jar" -H "Origin: $url" -H 'Content-Type: application/json' "$@"; }
 
+# What a downloaded file begins with. It arrives whole first: stopping curl after a few bytes
+# makes it fail whenever the rest is still on its way.
+begins_with() { head -c 12 "$data.file" | grep -q "$1"; }
+
 label() { docker inspect -f "{{index .Config.Labels \"$1\"}}" "$name"; }
 
 hardened=(--read-only --tmpfs /tmp --security-opt no-new-privileges --cap-drop ALL
@@ -53,7 +57,8 @@ curl -fsS "$url/" | grep -q ThiccASSets || fail "the interface is missing"
 step "what Unraid reads to show a logo and a WebUI link"
 expect "WebUI link" "$(label net.unraid.docker.webui)" "http://[IP]:[PORT:8080]/"
 icon="$(label net.unraid.docker.icon)"
-curl -fsS "$url/${icon##*/}" | head -c 8 | grep -q PNG || fail "the logo is not a PNG: $icon"
+curl -fsS -o "$data.file" "$url/${icon##*/}"
+begins_with PNG || fail "the logo is not a PNG: $icon"
 
 step "setting up, then a backup from the command line"
 created="$(api "$url/api/v1/setup" -d '{
@@ -67,7 +72,7 @@ photo="$(curl -fsS -b "$jar" -H "Origin: $url" -H 'Content-Type: application/oct
   --data-binary "@$(dirname "$0")/../test/fixtures/photo.heic" | cut -d'"' -f4)"
 # An iPhone photo, turned into one that every browser can show.
 picture() {
-  api "$url/api/v1/households/$household/files/$photo/thumb" | head -c 12 | tail -c 4 | grep -q WEBP
+  api -o "$data.file" "$url/api/v1/households/$household/files/$photo/thumb" && begins_with WEBP
 }
 picture || fail "the photo was not converted"
 docker exec "$name" thiccassets backup
