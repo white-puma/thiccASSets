@@ -6,6 +6,7 @@ import type {
   AssetQuery,
   AssetStatus,
   adminHouseholdSchema,
+  assetExportSchema,
   assetPageSchema,
   auditPageSchema,
   backupStatusSchema,
@@ -39,6 +40,7 @@ export type AuditPage = z.infer<typeof auditPageSchema>;
 export type BackupStatus = z.infer<typeof backupStatusSchema>;
 export type Storage = z.infer<typeof storageSchema>;
 export type AssetPage = z.infer<typeof assetPageSchema>;
+export type AssetExport = z.infer<typeof assetExportSchema>;
 export type AssetFilters = Partial<Omit<AssetQuery, 'offset' | 'limit'>>;
 export type AdminHousehold = z.infer<typeof adminHouseholdSchema>;
 
@@ -46,11 +48,21 @@ const get = <T>(key: readonly unknown[], path: string) =>
   queryOptions({ queryKey: key, queryFn: () => api.get<T>(path) });
 
 export const ASSETS_PER_PAGE = 50;
-export function assetsPath(id: string, filters: AssetFilters, offset = 0, limit = ASSETS_PER_PAGE) {
+export const assetsPath = (
+  id: string,
+  filters: AssetFilters,
+  offset = 0,
+  limit = ASSETS_PER_PAGE,
+) => `/households/${id}/assets?${pageOf(filters, offset, limit)}`;
+/** The same assets, with everything about each of them. */
+export const exportPath = (id: string, filters: AssetFilters, offset: number, limit: number) =>
+  `/households/${id}/assets/export?${pageOf(filters, offset, limit)}`;
+
+function pageOf(filters: AssetFilters, offset: number, limit: number): URLSearchParams {
   const set = Object.entries({ ...filters, offset, limit }).filter(
     ([, value]) => value !== undefined && value !== '',
   );
-  return `/households/${id}/assets?${new URLSearchParams(set.map(([k, v]) => [k, String(v)]))}`;
+  return new URLSearchParams(set.map(([key, value]) => [key, String(value)]));
 }
 
 export const queries = {

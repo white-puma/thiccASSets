@@ -15,6 +15,7 @@ import {
 } from '../lib/queries.ts';
 import { useCatalog } from './Catalog.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from './choices.tsx';
+import { ExportDialog, type ExportSource } from './ExportDialog.tsx';
 import { Thumb } from './Files.tsx';
 import { LocationPicker } from './LocationPicker.tsx';
 import { useHousehold } from './Shell.tsx';
@@ -102,7 +103,7 @@ export function AssetList({
       {selected && (
         <BulkBar
           selected={[...selected.values()]}
-          view={filters.view ?? 'current'}
+          filters={filters}
           onSelectAll={() => setSelected(new Map(assets.map((a) => [a.id, a])))}
           onDone={() => setSelected(new Map())}
         />
@@ -202,12 +203,12 @@ type Kind = 'move' | 'status' | 'category' | 'owner';
 
 function BulkBar({
   selected,
-  view,
+  filters,
   onSelectAll,
   onDone,
 }: {
   selected: AssetSummary[];
-  view: NonNullable<AssetFilters['view']>;
+  filters: AssetFilters;
   onSelectAll: () => void;
   onDone: () => void;
 }) {
@@ -216,7 +217,9 @@ function BulkBar({
   const toast = useToast();
   const [asking, setAsking] = useState<Kind | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [exporting, setExporting] = useState<ExportSource | null>(null);
   const count = selected.length;
+  const view = filters.view ?? 'current';
 
   const apply = async (change: BulkChange) => {
     const ids = selected.map((a) => a.id);
@@ -238,6 +241,10 @@ function BulkBar({
           view === 'archived'
             ? { label: t('assets.bulk.unarchive'), run: () => now({ action: 'unarchive' }) }
             : { label: t('assets.bulk.archive'), run: () => now({ action: 'archive' }) },
+          {
+            label: t('sheets.export'),
+            run: () => setExporting({ filters, ids: new Set(selected.map((a) => a.id)) }),
+          },
           {
             label: t('assets.bulk.trash'),
             run: () =>
@@ -291,6 +298,7 @@ function BulkBar({
         )}
       </Dialog>
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+      <ExportDialog source={exporting} onClose={() => setExporting(null)} />
     </div>
   );
 }

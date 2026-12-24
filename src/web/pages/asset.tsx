@@ -17,6 +17,7 @@ import {
 } from '../../shared/schemas.ts';
 import { isAway, isLow, quantityOf } from '../components/AssetList.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
+import { ExportDialog, type ExportSource } from '../components/ExportDialog.tsx';
 import { Documents, Photos } from '../components/Files.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
 import { useFieldsFor, useShowField } from '../components/OwnFields.tsx';
@@ -82,6 +83,7 @@ function AssetView({ asset }: { asset: Asset }) {
   const toast = useToast();
   const clock = useClock();
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [exporting, setExporting] = useState<ExportSource | null>(null);
   const { id, name } = asset;
   const base = `/households/${household.id}`;
   const status = statuses.find((s) => s.id === asset.statusId);
@@ -150,6 +152,10 @@ function AssetView({ asset }: { asset: Asset }) {
                       label: t('assets.archive'),
                       run: () => now({ action: 'archive' }, t('assets.archivedDone', { name })),
                     },
+                {
+                  label: t('sheets.export'),
+                  run: () => setExporting({ assets: [asset], name }),
+                },
                 { label: t('assets.trash'), run: askTrash },
               ]}
             >
@@ -200,6 +206,7 @@ function AssetView({ asset }: { asset: Asset }) {
         <History asset={asset} />
       </div>
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+      <ExportDialog source={exporting} onClose={() => setExporting(null)} />
     </>
   );
 }

@@ -65,7 +65,8 @@ interface FieldProps {
   error?: string | undefined;
 }
 
-const CONTROL =
+/** The look of text boxes and lists. */
+export const CONTROL =
   'min-h-11 w-full rounded-lg border border-field bg-panel px-3 py-2 text-ink placeholder:text-muted aria-invalid:border-danger disabled:bg-sunken disabled:text-muted';
 
 const describedBy = ({ id, help, error }: Pick<FieldProps, 'id' | 'help' | 'error'>) =>

@@ -27,8 +27,8 @@ Each phase ends in a release you can install, and the next one starts only when 
 | Uploading a downloaded backup in the browser                                                                                           | Done   |
 | Photos and documents: checks by content, limits, HEIC conversion, location data removed, private downloads. A page that shows disk use | Done   |
 | Custom fields and templates                                                                                                            | Done   |
-| Import from Excel and CSV with matching, checks and a preview. Export to both                                                          | Next   |
-| Value history, depreciation, insurance, related assets and duplicates                                                                  |        |
+| Import from Excel and CSV with matching, checks and a preview. Export to both                                                          | Done   |
+| Value history, depreciation, insurance, related assets and duplicates                                                                  | Next   |
 | Private items that household administrators cannot see, sharing with guests, and saved views                                           |        |
 
 ## Found along the way
@@ -41,5 +41,6 @@ Each phase ends in a release you can install, and the next one starts only when 
 | Letting people other than server administrators create a household                | Needs a server setting                                                                            | 0.2        |
 | Load each area's page only when it is opened                                      | The interface is one 225 KB download. Fine now, not when maps and the calendar arrive             | 0.3        |
 | Backups that do not repeat every photo                                            | Each backup holds all photos and documents again, so seven nightly ones take seven times the room | Before 1.0 |
+| Changing assets with a spreadsheet, not only adding them                          | An import leaves out what is there already, even if the spreadsheet has newer details             | 0.6        |
 | A second language                                                                 | The texts are ready for it. Needs a translator                                                    | Any time   |
 | Shopping list, suppliers, projects, kits, spare parts, replacement planning       | From the brief. Smaller than the phases, and each needs assets first                              | 0.5 to 1.x |

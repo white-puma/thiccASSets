@@ -16,21 +16,22 @@ flowchart LR
 
 ## Where things are
 
-| Folder                    | What is in it                                                                       |
-| ------------------------- | ----------------------------------------------------------------------------------- |
-| `src/shared`              | Roles, permissions, and the schema of every request and answer. Used by both sides  |
-| `src/server/http`         | Routes. Each one says who may use it, checks the input and calls a service          |
-| `src/server/services`     | The rules, one file for each area. The only code that changes records               |
-| `src/server/db`           | Tables, the connection and the migration runner                                     |
-| `src/server/auth`         | Passwords and sessions. The only code that touches Better Auth                      |
-| `src/server/backup`       | Making and restoring backups                                                        |
-| `src/server/files`        | What a file is, and the copies made of a picture                                    |
-| `src/server/scheduler`    | Jobs that survive restarts                                                          |
-| `src/server/lifecycle.ts` | What happens at start: restore if asked, back up, migrate, listen                   |
-| `src/web`                 | The interface: React, with pages, components and one file of text for each language |
-| `migrations`              | Plain SQL, made by `npm run db:generate` and never edited after a release           |
-| `test`, `e2e`             | Server tests, and browser tests                                                     |
-| `docker`                  | The container's start script, health check and smoke test                           |
+| Folder                       | What is in it                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `src/shared`                 | Roles, permissions, and the schema of every request and answer. Used by both sides                         |
+| `src/server/http`            | Routes. Each one says who may use it, checks the input and calls a service                                 |
+| `src/server/services`        | The rules, one file for each area. The only code that changes records                                      |
+| `src/server/db`              | Tables, the connection and the migration runner                                                            |
+| `src/server/auth`            | Passwords and sessions. The only code that touches Better Auth                                             |
+| `src/server/backup`          | Making and restoring backups                                                                               |
+| `src/server/files`           | What a file is, and the copies made of a picture                                                           |
+| `src/server/scheduler`       | Jobs that survive restarts                                                                                 |
+| `src/server/lifecycle.ts`    | What happens at start: restore if asked, back up, migrate, listen                                          |
+| `src/web`                    | The interface: React, with pages, components and one file of text for each language                        |
+| `src/web/lib/spreadsheet.ts` | Reading and writing [spreadsheet files](decisions/0011-spreadsheets.md), which only happens in the browser |
+| `migrations`                 | Plain SQL, made by `npm run db:generate` and never edited after a release                                  |
+| `test`, `e2e`                | Server tests, and browser tests                                                                            |
+| `docker`                     | The container's start script, health check and smoke test                                                  |
 
 ## Who may do what
 

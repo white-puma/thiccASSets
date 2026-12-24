@@ -14,6 +14,7 @@ The interface uses the same API that integrations will. It is described by an Op
 - Times are ISO 8601 in UTC.
 - Prices are whole numbers of the smallest unit of the currency: `24950` is $249.50.
 - `GET …/assets` takes the same search and filters as the Assets page, and answers with `total` and up to 200 assets at a time. Ask for more with `offset`.
+- `POST …/assets/import/check` says what the rows of a spreadsheet would become, and `POST …/assets/import` adds them. `GET …/assets/export` gives every detail of the assets that a search finds.
 - To add a photo or document, send the file itself to `POST …/assets/{assetId}/files?kind=photo&name=…` as `application/octet-stream`.
 - Records with a `version` need it sent back with a change. If somebody else changed the record first, the answer is `409` with the code `conflict`.
 - Errors all look alike. `code` is stable and `message` is for people:

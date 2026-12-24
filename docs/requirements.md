@@ -126,8 +126,8 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 | Requirement                                                                       | Status                                                            |
 | --------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Excel and CSV import with matching, checks, preview and duplicates                | 0.2                                                               |
-| Excel and CSV export                                                              | 0.2                                                               |
+| Excel and CSV import with matching, checks, preview and duplicates                | Done. See [spreadsheets](decisions/0011-spreadsheets.md)          |
+| Excel and CSV export                                                              | Done                                                              |
 | Complete export and import with files, relationships and a manifest. JSON and XML | 0.6                                                               |
 | Backups kept apart from exports                                                   | Done. See [Backups](backups.md#backups-and-exports-are-different) |
 | No passwords or keys in exports                                                   | 0.6                                                               |
@@ -206,12 +206,12 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 22. Tests
 
-| Kind                                                                           | Status            | Where                                      |
-| ------------------------------------------------------------------------------ | ----------------- | ------------------------------------------ |
-| Unit, API, permission, migration, backup and restore                           | Done              | `test/`                                    |
-| Whole journeys at two screen sizes                                             | Done              | `e2e/`                                     |
-| Container                                                                      | Done              | `docker/smoke-test.sh`                     |
-| Import and export, thousands of assets, large uploads, lending, recurring work | With each feature | Thousands of assets: `test/assets.test.ts` |
+| Kind                                                                           | Status            | Where                                                                                                       |
+| ------------------------------------------------------------------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| Unit, API, permission, migration, backup and restore                           | Done              | `test/`                                                                                                     |
+| Whole journeys at two screen sizes                                             | Done              | `e2e/`                                                                                                      |
+| Container                                                                      | Done              | `docker/smoke-test.sh`                                                                                      |
+| Import and export, thousands of assets, large uploads, lending, recurring work | With each feature | Thousands of assets: `test/assets.test.ts`. Spreadsheets: `test/import.test.ts`, `e2e/spreadsheets.spec.ts` |
 
 ## 23 and 24. Roadmap and ways of working
 

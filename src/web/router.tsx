@@ -23,6 +23,7 @@ import {
   SignInPage,
 } from './pages/entry.tsx';
 import { HomePage } from './pages/home.tsx';
+import { ImportPage } from './pages/import.tsx';
 import { ListsPage } from './pages/lists.tsx';
 import { LocationPage, LocationsPage } from './pages/locations.tsx';
 import { PeoplePage } from './pages/people.tsx';
@@ -124,6 +125,11 @@ const newAsset = createRoute({
     template: z.string().optional().catch(undefined),
     locationId: z.string().optional().catch(undefined),
   }),
+});
+const importAssets = createRoute({
+  getParentRoute: () => catalog,
+  path: '/assets/import',
+  component: ImportPage,
 });
 const asset = createRoute({
   getParentRoute: () => catalog,
@@ -237,6 +243,7 @@ export const router = createRouter({
       catalog.addChildren([
         assets,
         newAsset,
+        importAssets,
         asset,
         editAsset,
         newTemplate,

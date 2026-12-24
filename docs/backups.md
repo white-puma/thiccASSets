@@ -63,4 +63,4 @@ A backup you have never restored is a hope. Once in a while, follow **On a new s
 
 ## Backups and exports are different
 
-A backup is for restoring this app. An export, planned for version 0.6 (with spreadsheets from 0.2), is for taking your data elsewhere, and will never contain passwords or keys.
+A backup is for restoring this app. An export is for taking your data elsewhere, and never contains passwords or keys. From version 0.2, **Assets → ⋮ → Export to a spreadsheet** makes an Excel or CSV file of your assets, without photos and documents. A complete export is planned for version 0.6.

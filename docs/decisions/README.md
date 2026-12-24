@@ -14,5 +14,6 @@ Why ThiccASSets is built the way it is. Each decision is short, and stays here e
 | [8](0008-where-assets-are.md)                  | Where assets are, their history, and search                       | Accepted |
 | [9](0009-photos-and-documents.md)              | Photos and documents                                              | Accepted |
 | [10](0010-fields-and-templates.md)             | A household's own fields, and templates                           | Accepted |
+| [11](0011-spreadsheets.md)                     | Importing and exporting spreadsheets                              | Accepted |
 
 To propose one, copy the shape of an existing file and open a pull request.

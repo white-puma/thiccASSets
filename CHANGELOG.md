@@ -19,6 +19,8 @@ What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/
 - Categories and statuses you can change to suit your home, with the statuses in the order you like
 - Your own fields, such as a number plate or a battery type: text, numbers with a unit, dates, yes or no, choices and web addresses, for every asset or only some categories
 - Templates that fill in a new asset, made from scratch or from an asset you have
+- Importing from Excel, OpenDocument and CSV files under **Assets → ⋮**, also from a list that was made elsewhere. You say what each column is and see what happens before anything is added. There is an empty sheet to start with
+- Exporting to Excel or CSV: one asset, the ones you selected or filtered, or everything. The file can be imported again
 - Photos of an asset, several at a time or straight from a phone's camera, with a viewer you can swipe through. iPhone photos are converted, and the place where a photo was taken is removed
 - Receipts, manuals, warranties and any other file kept with an asset
 - A page under **Server → Storage** that shows what takes room

@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
-import { Plus, SlidersHorizontal } from 'lucide-react';
+import { EllipsisVertical, Plus, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ASSET_SORTS, ASSET_VIEWS, NONE } from '../../shared/schemas.ts';
 import { AssetList } from '../components/AssetList.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from '../components/choices.tsx';
+import { ExportDialog, type ExportSource } from '../components/ExportDialog.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
 import { SearchField } from '../components/SearchField.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
@@ -16,6 +17,7 @@ import {
   CheckField,
   type Confirmation,
   ConfirmDialog,
+  Menu,
   Panel,
   SelectField,
   useToast,
@@ -55,16 +57,30 @@ export function AssetsPage() {
   const filtered = Boolean(q) || count > 0;
   const [open, setOpen] = useState(count > 0);
   const inTrash = view === 'trash';
+  const [exporting, setExporting] = useState<ExportSource | null>(null);
+  const goImport = () => navigate({ to: '/assets/import' });
 
   return (
     <>
       <PageTitle title={t('assets.title')}>
-        {can('assets.write') && (
-          <Link to="/assets/new" className={buttonClass()}>
-            <Plus aria-hidden className="size-5" />
-            {t('assets.add')}
-          </Link>
-        )}
+        <div className="flex gap-2">
+          {can('assets.write') && (
+            <Link to="/assets/new" className={buttonClass()}>
+              <Plus aria-hidden className="size-5" />
+              {t('assets.add')}
+            </Link>
+          )}
+          <Menu
+            label={t('app.moreActions')}
+            className={buttonClass('secondary', 'px-3')}
+            items={[
+              ...(can('assets.write') ? [{ label: t('sheets.import'), run: goImport }] : []),
+              { label: t('sheets.export'), run: () => setExporting({ filters }) },
+            ]}
+          >
+            <EllipsisVertical aria-hidden className="size-5" />
+          </Menu>
+        </div>
       </PageTitle>
       <div className="grid gap-4">
         <div className="flex flex-wrap gap-3">
@@ -94,11 +110,17 @@ export function AssetsPage() {
                     {filtered ? t('assets.noMatchText') : !view && t('assets.emptyText')}
                   </p>
                 )}
+                {!filtered && !view && can('assets.write') && (
+                  <Button look="secondary" className="mt-3" onClick={goImport}>
+                    {t('sheets.import')}
+                  </Button>
+                )}
               </div>
             }
           />
         </Panel>
       </div>
+      <ExportDialog source={exporting} onClose={() => setExporting(null)} />
     </>
   );
 }
