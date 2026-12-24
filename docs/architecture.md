@@ -94,6 +94,7 @@ IDs are UUIDv7, so they sort by time and reveal nothing about how many records e
 | `policy`, `insured_asset`                       | Insurance policies, and what is covered by those that cover only chosen assets                                                     |
 | `share`                                         | Which location or asset is [shared with which guest](decisions/0013-private-items-guests-and-views.md)                             |
 | `saved_view`                                    | A search with its filters and order, under a name                                                                                  |
+| `server_setting`                                | What server administrators choose in the interface, such as who can create a household                                             |
 | `audit_log`                                     | Who changed what, and when. Also the history of each asset                                                                         |
 | `job`                                           | When each scheduled job runs next, and how the last run went                                                                       |
 | `schema_migration`                              | Which migrations have run                                                                                                          |

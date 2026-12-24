@@ -31,6 +31,9 @@ What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/
 - Sharing a location or single assets with guests, who can look at them but do not see prices, serial numbers, notes, receipts or history
 - Saved views: a search with its filters and order under a name, for yourself or for everybody in the household
 - Filtering and sorting by your own fields
+- Deleting an account, by its owner under **Settings** or by a server administrator under **Server → Accounts**. The household keeps what that person added
+- Deleting a household, by the last person in it
+- A choice under **Server → Households** to let everybody with an account create a household
 - A page under **Server → Storage** that shows what takes room
 - Uploading a downloaded backup in the browser, so that moving to a new server needs no copying of files
 

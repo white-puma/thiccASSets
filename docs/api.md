@@ -19,6 +19,7 @@ The interface uses the same API that integrations will. It is described by an Op
 - `…/assets/{id}/links` has related assets, `…/insurance` has policies with what they cover, and `GET …/assets/copies` lists what may have been added twice.
 - `isPrivate` on an asset means that only you can see it. Somebody else's private asset is a `404` for everybody. `POST …/assets/bulk` with the action `privacy` changes it for assets you added.
 - `…/shares` says what each guest sees. A guest reads `GET …/shared`, and not `…/assets`. `…/views` has saved views, whose `filters` are what `GET …/assets` takes.
+- `GET /me/deletion` says what deleting your account takes along. `POST` the same address with your password and the IDs of those households to do it.
 - To add a photo or document, send the file itself to `POST …/assets/{assetId}/files?kind=photo&name=…` as `application/octet-stream`.
 - Records with a `version` need it sent back with a change. If somebody else changed the record first, the answer is `409` with the code `conflict`.
 - Errors all look alike. `code` is stable and `message` is for people:

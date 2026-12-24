@@ -30,6 +30,7 @@ Each phase ends in a release you can install, and the next one starts only when 
 | Import from Excel and CSV with matching, checks and a preview. Export to both                                                          | Done   |
 | Value history, depreciation, insurance, related assets and duplicates                                                                  | Done   |
 | Private items that household administrators cannot see, sharing with guests, and saved views                                           | Done   |
+| Deleting accounts and households, and a choice of who can create a household                                                           | Done   |
 
 ## Found along the way
 
@@ -37,8 +38,6 @@ Each phase ends in a release you can install, and the next one starts only when 
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------- |
 | Unraid template for Community Applications                                        | Fills in Unraid's form and gives an update button                                                 | Before 1.0    |
 | Confirmed install steps for TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer | Nobody has tried them on real hardware                                                            | Before 1.0    |
-| Deleting an account                                                               | Only disabling exists today. Deleting has to decide what happens to the person's records          | 0.2           |
-| Letting people other than server administrators create a household                | Needs a server setting                                                                            | 0.2           |
 | Load each area's page only when it is opened                                      | The interface is one 225 KB download. Fine now, not when maps and the calendar arrive             | 0.3           |
 | Backups that do not repeat every photo                                            | Each backup holds all photos and documents again, so seven nightly ones take seven times the room | Before 1.0    |
 | Changing assets with a spreadsheet, not only adding them                          | An import leaves out what is there already, even if the spreadsheet has newer details             | 0.6           |

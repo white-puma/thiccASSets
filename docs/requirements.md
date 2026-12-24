@@ -120,7 +120,7 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 | Shared and private assets and tasks                                     | Assets are done, tasks come in 0.5 | [Private items and guests](decisions/0013-private-items-guests-and-views.md). `test/private.test.ts`, `test/sharing.test.ts` |
 | Notification preferences                                                | 0.4                                |                                                                                                                              |
 | Two-factor sign-in, OpenID Connect and passkeys                         | 0.6                                |                                                                                                                              |
-| Deleting an account                                                     | Partly                             | Accounts can be disabled. Deleting comes in 0.2                                                                              |
+| Deleting an account                                                     | Done                               | [Accounts and households](decisions/0014-deleting-accounts-and-households.md). `test/deletion.test.ts`                       |
 
 ## 13. Import and export
 
