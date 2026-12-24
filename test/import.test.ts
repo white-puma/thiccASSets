@@ -443,3 +443,34 @@ test('a column can say how things lose value, and what they are worth', async ()
     { depreciation: null, notes: 'Loses: a bit' },
   ]);
 });
+
+test('what somebody imports can be private to them', async () => {
+  const { server, admin, base, sheet, check, add, all } = await withHousehold();
+  const kim = await server.addMember(admin, base.split('/')[2] ?? '', 'household_admin', 'Kim');
+  const rows = [
+    ['Drill', 'yes'],
+    ['Lamp', 'No'],
+    ['Kettle', null],
+    ['Radio', 'perhaps'],
+  ];
+  const body = sheet({ Item: 'name', Secret: 'isPrivate' }, rows);
+  expect(reasons(await check(body), 3)).toEqual(['1 unreadable']);
+  expect(await add(body)).toBe(4);
+  const privately = async () => (await all()).map(({ isPrivate }) => isPrivate);
+  expect(await privately()).toEqual([true, false, false, false]);
+
+  // For all of them, whatever the sheet says.
+  expect(await add(sheet({ Item: 'name' }, [['Diary'], ['Letters']], { isPrivate: true }))).toBe(2);
+  expect((await privately()).slice(4)).toEqual([true, true]);
+
+  const names = (await kim.get(`${base}/assets/export?limit=200`)).body.assets.map(
+    ({ name }: Asset) => name,
+  );
+  expect(names.toSorted()).toEqual(['Kettle', 'Lamp', 'Radio']);
+  const imports = async (client: typeof admin) =>
+    (await client.get(`${base}/activity`)).body.entries
+      .filter(({ action }: { action: string }) => action === 'assets.imported')
+      .map(({ detail }: { detail: { count: number } }) => detail.count);
+  expect(await imports(kim)).toEqual([3]);
+  expect((await imports(admin)).toSorted()).toEqual([1, 2, 3]);
+});

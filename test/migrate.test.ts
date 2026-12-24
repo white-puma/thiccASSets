@@ -98,6 +98,34 @@ test('what assets were worth becomes the first entry of their list of values', (
   sqlite.close();
 });
 
+test('what is there already belongs to whoever its history says added it', () => {
+  const sqlite = openSqlite(join(tempDir(), 'db.sqlite'));
+  const migrations = loadMigrations('migrations');
+  const added = migrations.findIndex((m) => m.tag.startsWith('0005'));
+  applyMigrations(sqlite, migrations.slice(0, added));
+  sqlite.exec(`insert into household (id, name, currency, time_zone, date_format, time_format,
+      measurement_system, created_at, updated_at)
+      values ('h', 'Peach Street', 'AUD', 'UTC', 'dd/MM/yyyy', '12h', 'metric', 1, 1);
+    insert into status (id, household_id, name, is_gone, position, created_at, updated_at)
+      values ('s', 'h', 'In use', 0, 1, 1, 1);
+    insert into user (id, name, email, created_at, updated_at)
+      values ('alex', 'Alex', 'alex@example.com', 1, 1), ('sam', 'Sam', 'sam@example.com', 1, 1);
+    insert into asset (id, household_id, number, name, status_id, currency, search_text,
+      created_at, updated_at)
+      values ('drill', 'h', 1, 'Drill', 's', 'AUD', 'drill', 1, 1),
+        ('lamp', 'h', 2, 'Lamp', 's', 'AUD', 'lamp', 1, 1)`);
+  const log = sqlite.prepare(`insert into audit_log (id, household_id, actor_user_id, actor_name,
+    action, target_id, detail, created_at) values (?, 'h', ?, '', ?, 'drill', '{}', 1)`);
+  log.run('1', 'sam', 'asset.created');
+  log.run('2', 'alex', 'asset.updated');
+  applyMigrations(sqlite, migrations.slice(added));
+  expect(sqlite.prepare('select id, added_by, private_to from asset').all()).toEqual([
+    { id: 'drill', added_by: 'sam', private_to: null },
+    { id: 'lamp', added_by: null, private_to: null },
+  ]);
+  sqlite.close();
+});
+
 test('a failing migration leaves the last good version', () => {
   const sqlite = openSqlite(join(tempDir(), 'db.sqlite'));
   applyMigrations(sqlite, loadMigrations('migrations'));

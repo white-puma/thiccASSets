@@ -126,6 +126,7 @@ test('what is exported can be imported again, and is the same', async ({ page })
       [safe.id]: 'false',
     },
     stock: { locationId: garage.id, spot: 'Second drawer' },
+    isPrivate: true,
   });
   const batteries = await make('/assets', {
     name: 'Batteries',

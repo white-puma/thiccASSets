@@ -81,6 +81,8 @@ function Guests({ name, kept, target }: { name: string; kept: (string | null)[];
   const { trail } = useCatalog();
   const members = useQuery(queries.members(household.id));
   const { shares, busy, add, remove } = useShares();
+  /** Whose box somebody just used. It shows what it will be, without waiting for the server. */
+  const [changing, setChanging] = useState<string | null>(null);
   if (!members.data || !shares) return <Loading />;
   const guests = members.data.filter((member) => member.role === 'guest');
   if (guests.length === 0) {
@@ -111,10 +113,11 @@ function Guests({ name, kept, target }: { name: string; kept: (string | null)[];
             <CheckField
               label={guest.name}
               help={through && t('sharing.through', { location: through.name })}
-              checked={share !== undefined}
+              checked={(share !== undefined) !== (busy && changing === guest.id)}
               aria-disabled={busy}
               onChange={() => {
                 if (busy) return;
+                setChanging(guest.id);
                 void (share ? remove(guest, share) : add(guest, target, name));
               }}
             />

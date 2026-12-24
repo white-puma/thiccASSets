@@ -103,3 +103,28 @@ export async function householdPath(page: Page): Promise<string> {
   const me = await send<{ memberships: { household: { id: string } }[] }>(page, 'GET', '/me');
   return `/households/${me.memberships[0]?.household.id}`;
 }
+
+/** Lets somebody else join the household, and gives a browser window that they are signed in to. */
+export async function addMember(page: Page, name: string, role: string): Promise<Page> {
+  const path = `${await householdPath(page)}/invitations`;
+  const { token } = await send<{ token: string }>(page, 'POST', path, { role });
+  const { viewport, isMobile, hasTouch, colorScheme } = test.info().project.use;
+  const context = await page
+    .context()
+    .browser()
+    ?.newContext({
+      baseURL: new URL(page.url()).origin,
+      ...(viewport !== undefined && { viewport }),
+      ...(isMobile !== undefined && { isMobile }),
+      ...(hasTouch !== undefined && { hasTouch }),
+      ...(colorScheme !== undefined && { colorScheme }),
+    });
+  if (!context) throw new Error('This browser cannot open another window');
+  const other = await context.newPage();
+  await other.goto('/');
+  const email = `${name.toLowerCase()}@example.com`;
+  await send(other, 'POST', `/invitations/${token}/register`, { name, email, password: PASSWORD });
+  await other.goto('/');
+  await expect(other.getByRole('heading', { name: `Hello, ${name}` })).toBeVisible();
+  return other;
+}

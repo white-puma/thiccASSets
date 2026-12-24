@@ -188,7 +188,7 @@ function ViewForm({
           <span />
         )}
         <Button type="submit" busy={form.busy}>
-          {t('app.save')}
+          {t(view ? 'app.save' : 'views.save')}
         </Button>
       </div>
     </form>
