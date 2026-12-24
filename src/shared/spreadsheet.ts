@@ -46,7 +46,7 @@ export const LEVEL = ' › ';
 /** Reads that, and the ways other apps and people write it: "Home > Garage" and "Home / Garage". */
 export const splitLevels = (text: string): string[] =>
   text
-    .split(/\s*[›>]\s*|\s+[/|]\s+|\s*\\\s*/)
+    .split(/[›>\\]|\s[/|]\s/)
     .map((part) => part.trim())
     .filter(Boolean);
 

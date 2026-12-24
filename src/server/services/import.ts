@@ -1,4 +1,3 @@
-import { randomUUIDv7 } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { readFieldValue } from '../../shared/fields.ts';
 import { decimals, parseMoney } from '../../shared/money.ts';
@@ -21,6 +20,7 @@ import {
 } from '../../shared/spreadsheet.ts';
 import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
+import { newId } from '../db/id.ts';
 import { asset, household, stock } from '../db/schema.ts';
 import { AppError, notFound } from '../errors.ts';
 import { insertAsset, skipNumbers } from './assets.ts';
@@ -62,7 +62,6 @@ const INSIDE: Partial<Record<LocationType, LocationType>> = {
 
 /** Finds everything that rows mention by name. */
 function openLists(tx: Tx, householdId: string, { addMissing, parentId }: ImportInput) {
-  const nextId = () => randomUUIDv7();
   const people = new Map(listPeople(tx, householdId).map((p) => [fold(p.name), p.id]));
   const statuses = new Map(listStatuses(tx, householdId).map((s) => [fold(s.name), s.id]));
   const newPeople: { id: string; name: string }[] = [];
@@ -77,7 +76,7 @@ function openLists(tx: Tx, householdId: string, { addMissing, parentId }: Import
           // The first level of a path is most likely a home, and a name by itself a room.
           const type = parent ? (INSIDE[parent.type] ?? 'container') : undefined;
           return {
-            id: nextId(),
+            id: newId(),
             name,
             parentId: parent?.id ?? null,
             type: type ?? (levels > 1 ? 'property' : 'room'),
@@ -88,14 +87,14 @@ function openLists(tx: Tx, householdId: string, { addMissing, parentId }: Import
   const categories = new NameTree<Node>(
     listCategories(tx, householdId),
     2,
-    addMissing ? (name, parent) => ({ id: nextId(), name, parentId: parent?.id ?? null }) : null,
+    addMissing ? (name, parent) => ({ id: newId(), name, parentId: parent?.id ?? null }) : null,
   );
   const findPerson = (name: string): Found => {
     const id = people.get(fold(name));
     if (id) return { id };
     if (!addMissing) return { remark: 'unknown' };
     if (name.length > 120) return TOO_LONG;
-    const added = { id: nextId(), name };
+    const added = { id: newId(), name };
     newPeople.push(added);
     people.set(fold(name), added.id);
     return { id: added.id };
@@ -160,7 +159,7 @@ function readMoney(cell: Cell, currency: string): number | Unusable {
     typeof cell === 'number'
       ? Math.round(cell * 10 ** decimals(currency))
       : // "AUD 12.50" as well as "$12.50"
-        parseMoney(cell.replaceAll(/^[a-z]{1,3}(?=[\s$])|\s+[a-z]{3}$/gi, ''), currency);
+        parseMoney(cell.replace(/^[a-z]{1,3}(?=[\s$])/i, '').replace(/\s[a-z]{3}$/i, ''), currency);
   return amount !== null && amount >= 0 && amount <= 1_000_000_000_000 ? amount : UNREADABLE;
 }
 
@@ -320,7 +319,7 @@ function plan(tx: Tx, householdId: string, input: ImportInput) {
 
     // "24 pcs" says both.
     const [, amount, word] =
-      /^(\d[\d\s,]*)\s*(\p{L}{1,20})$/u.exec(String(row.cellOf('quantity'))) ?? [];
+      /^(\d[\d\s,]*)(\p{L}{1,20})$/u.exec(String(row.cellOf('quantity'))) ?? [];
     const unit = row.text('unit', 20) || (word ?? '');
     const quantity = row.read('quantity', (cell) => readWhole(amount?.trim() ?? cell));
     const minQuantity = row.read('minQuantity', readWhole);

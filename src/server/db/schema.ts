@@ -1,4 +1,3 @@
-import { randomUUIDv7 } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import {
   type AnySQLiteColumn,
@@ -22,12 +21,9 @@ import type {
   TimeFormat,
   Tracking,
 } from '../../shared/schemas.ts';
+import { newId } from './id.ts';
 
-// UUIDv7 values sort by creation time, which keeps indexes compact and paging simple.
-const primaryId = () =>
-  text('id')
-    .primaryKey()
-    .$defaultFn(() => randomUUIDv7());
+const primaryId = () => text('id').primaryKey().$defaultFn(newId);
 const timestamp = (name: string) => integer(name, { mode: 'timestamp_ms' });
 const createdAt = () =>
   timestamp('created_at')

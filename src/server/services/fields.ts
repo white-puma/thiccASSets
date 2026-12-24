@@ -1,9 +1,9 @@
-import { randomUUIDv7 } from 'node:crypto';
 import { and, asc, count, eq, isNull, max, notInArray } from 'drizzle-orm';
 import { readFieldValue } from '../../shared/fields.ts';
 import type { CreateField, CustomField, UpdateField } from '../../shared/schemas.ts';
 import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
+import { newId } from '../db/id.ts';
 import { asset, category, customField, fieldCategory, fieldValue } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
@@ -58,7 +58,7 @@ function readChoices(input: CreateField | UpdateField, before: CustomField | nul
     throw new AppError('validation', 'Two choices have the same name.', { choices: 'Twice' });
   }
   return input.choices.map(({ id, name }) => ({
-    id: id && known.has(id) ? id : randomUUIDv7(),
+    id: id && known.has(id) ? id : newId(),
     name,
   }));
 }

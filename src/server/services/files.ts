@@ -1,4 +1,3 @@
-import { randomUUIDv7 } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -8,6 +7,7 @@ import { and, asc, count, eq, inArray, max, min, sql } from 'drizzle-orm';
 import type { AssetFile, FileKind, FileSize } from '../../shared/schemas.ts';
 import type { Config } from '../config.ts';
 import type { Db, Tx } from '../db/client.ts';
+import { newId } from '../db/id.ts';
 import { asset, assetFile, household } from '../db/schema.ts';
 import { AppError, notFound } from '../errors.ts';
 import { freeSpace, holdingFiles, isDiskFull, noSpace } from '../files/disk.ts';
@@ -122,7 +122,7 @@ export async function addFile(
   if (expectedBytes > config.uploadLimit) throw tooLarge(config.uploadLimit);
   if (expectedBytes * 2 > (await freeSpace(config.paths.files))) throw noSpace();
 
-  const id = randomUUIDv7();
+  const id = newId();
   const folder = folderOf(config, id);
   const work = await mkdtemp(join(config.paths.data, UPLOAD));
   try {
