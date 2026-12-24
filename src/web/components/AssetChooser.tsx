@@ -25,7 +25,7 @@ interface ChooserProps {
   /** Leaves out this one, which cannot belong to itself. */
   without?: string;
   /** Which assets are in already: a list of them, or the filters that find them. */
-  chosen: AssetSummary[] | AssetFilters;
+  chosen: Pick<AssetSummary, 'id'>[] | AssetFilters;
   onToggle: (asset: AssetSummary, chosen: boolean) => Promise<unknown>;
   /** Shown above the search box. */
   children?: ReactNode;

@@ -9,6 +9,7 @@ import { SearchField } from '../components/SearchField.tsx';
 import { PageTitle, useHousehold, useHouseholdState } from '../components/Shell.tsx';
 import { Panel } from '../components/ui.tsx';
 import { queries, useMe } from '../lib/queries.ts';
+import { SharedWithMe } from './shared.tsx';
 
 export function HomePage() {
   const { t } = useTranslation();
@@ -24,7 +25,7 @@ export function HomePage() {
           <Overview />
         </CatalogProvider>
       ) : (
-        <Panel title={current.household.name} intro={t('home.guest')} />
+        <SharedWithMe key={current.household.id} />
       )}
     </>
   );

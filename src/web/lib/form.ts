@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { type SyntheticEvent, useId, useState } from 'react';
+import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
 import { ApiError } from './api.ts';
@@ -122,6 +122,33 @@ export function useForm<S extends z.ZodType, V extends Record<string, unknown>>(
           setErrors(({ [name]: _, ...rest }) => rest);
         },
       };
+    },
+  };
+}
+
+/** For a box that searches while somebody types, but not for every letter. */
+export function useTyped(value: string, onChange: (text: string) => void) {
+  const [text, setText] = useState(value);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const sent = useRef(value);
+  // The value can also change without this box, for example with the back button.
+  useEffect(() => {
+    if (value !== sent.current) setText(value);
+    sent.current = value;
+  }, [value]);
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  const send = (next: string) => {
+    clearTimeout(waiting.current);
+    sent.current = next;
+    onChange(next);
+  };
+  return {
+    text,
+    send: () => send(text),
+    type: (next: string) => {
+      setText(next);
+      clearTimeout(waiting.current);
+      waiting.current = setTimeout(() => send(next), 250);
     },
   };
 }

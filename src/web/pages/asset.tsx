@@ -18,13 +18,14 @@ import {
   TRASH_DAYS,
 } from '../../shared/schemas.ts';
 import { worth } from '../../shared/value.ts';
-import { isAway, isLow, quantityOf } from '../components/AssetList.tsx';
+import { isAway, isLow, PrivateBadge, quantityOf } from '../components/AssetList.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
 import { ExportDialog, type ExportSource } from '../components/ExportDialog.tsx';
 import { Documents, Photos } from '../components/Files.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
 import { useFieldsFor, useShowField } from '../components/OwnFields.tsx';
 import { hasCompanions, Related, useRelationName } from '../components/Related.tsx';
+import { ShareDialog } from '../components/Sharing.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
   Badge,
@@ -84,6 +85,7 @@ function AssetView({ asset }: { asset: Asset }) {
   const clock = useClock();
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [exporting, setExporting] = useState<ExportSource | null>(null);
+  const [sharing, setSharing] = useState(false);
   const { id, name } = asset;
   const base = `/households/${household.id}`;
   const status = statuses.find((s) => s.id === asset.statusId);
@@ -109,6 +111,19 @@ function AssetView({ asset }: { asset: Asset }) {
         await navigate({ to: '/assets' });
       },
     });
+  const askPrivacy = (isPrivate: boolean) => {
+    const what = isPrivate ? 'hide' : 'show';
+    setConfirming({
+      title: t(`privacy.${what}Title`, { name }),
+      text: t(`privacy.${what}Text`),
+      action: t(`privacy.${what}`),
+      run: () =>
+        apply(
+          { action: 'privacy', isPrivate },
+          t(isPrivate ? 'privacy.hidden' : 'privacy.shown', { name }),
+        ),
+    });
+  };
   const askDelete = () =>
     setConfirming({
       title: t('assets.deleteTitle', { name }),
@@ -143,6 +158,17 @@ function AssetView({ asset }: { asset: Asset }) {
                   label: t('templates.save'),
                   run: () => navigate({ to: '/templates/new', search: { from: id } }),
                 },
+                ...(!asset.isPrivate && can('guests.share')
+                  ? [{ label: t('sharing.share'), run: () => setSharing(true) }]
+                  : []),
+                ...(asset.isYours
+                  ? [
+                      {
+                        label: t(asset.isPrivate ? 'privacy.show' : 'privacy.hide'),
+                        run: () => askPrivacy(!asset.isPrivate),
+                      },
+                    ]
+                  : []),
                 asset.archived
                   ? {
                       label: t('assets.unarchive'),
@@ -168,6 +194,7 @@ function AssetView({ asset }: { asset: Asset }) {
         <p className="-mt-3 flex flex-wrap items-center gap-2">
           <span className="text-muted">{t('assets.number', { number: asset.number })}</span>
           {status && <Badge tone={status.isGone ? undefined : 'good'}>{status.name}</Badge>}
+          {asset.isPrivate && <PrivateBadge />}
           {asset.archived && <Badge>{t('assets.archived')}</Badge>}
           {isLow(asset) && <Badge tone="danger">{t('assets.low')}</Badge>}
         </p>
@@ -208,6 +235,14 @@ function AssetView({ asset }: { asset: Asset }) {
       </div>
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
       <ExportDialog source={exporting} onClose={() => setExporting(null)} />
+      <ShareDialog
+        open={sharing}
+        onClose={() => setSharing(false)}
+        name={name}
+        assetId={id}
+        // Whoever sees one of these locations sees what is in it.
+        kept={asset.stock.map((place) => place.locationId)}
+      />
     </>
   );
 }
@@ -805,6 +840,14 @@ function useDescribe(): (entry: AuditEntry) => string[] {
         return [t('assets.history.insured', { policy: String(detail.policy) })];
       case 'asset.uninsured':
         return [t('assets.history.uninsured', { policy: String(detail.policy) })];
+      case 'asset.hidden':
+        return [t('assets.history.hidden')];
+      case 'asset.shown':
+        return [t('assets.history.shown')];
+      case 'asset.shared':
+        return [t('assets.history.shared', { guest: String(detail.guest) })];
+      case 'asset.unshared':
+        return [t('assets.history.unshared', { guest: String(detail.guest) })];
       case 'asset.archived':
         return [t('assets.history.archived')];
       case 'asset.unarchived':

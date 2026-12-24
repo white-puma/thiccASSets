@@ -34,6 +34,7 @@ export const SHEET_COLUMNS = [
   'disposedOn',
   'disposalValue',
   'archived',
+  'isPrivate',
   'description',
   'notes',
 ] as const;
@@ -157,6 +158,7 @@ const ALSO: Record<SheetColumn, string> = {
   disposedOn: 'gone since, sold on, date sold, sold time, disposal date',
   disposalValue: 'money received, sold for, sold price, sale price, disposal value',
   archived: 'archived, is archived',
+  isPrivate: 'private, is private, secret, hidden',
   description: 'description, details, desc',
   notes: 'notes, note, comment, comments, remarks',
 };

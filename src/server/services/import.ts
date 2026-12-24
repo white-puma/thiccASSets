@@ -429,7 +429,10 @@ function plan(tx: Tx, viewer: Viewer, input: ImportInput) {
         }),
       ),
       stock: place,
-      isPrivate: input.isPrivate,
+      // From an export of somebody who had it for themselves. It must not come back in the open.
+      isPrivate:
+        (row.read('isPrivate', (cell) => readYesNo(String(cell)) ?? UNREADABLE) ?? false) ||
+        input.isPrivate,
       notes: '',
     };
     const number = row.read('number', (cell) => {
@@ -518,9 +521,14 @@ export function importAssets(
         tx.update(asset).set({ archivedAt: new Date() }).where(eq(asset.id, assetId)).run();
       }
     }
-    const detail = { count: planned.length };
-    const privateTo = input.isPrivate ? actor.id : null;
-    recordAudit(tx, { householdId, actor, action: 'assets.imported', detail, privateTo });
+    const hidden = planned.filter(({ asset }) => asset.isPrivate).length;
+    for (const [count, privateTo] of [
+      [planned.length - hidden, null],
+      [hidden, actor.id],
+    ] as const) {
+      const about = { householdId, actor, action: 'assets.imported', privateTo };
+      if (count > 0) recordAudit(tx, { ...about, detail: { count } });
+    }
     return { assets: planned.length };
   });
 }

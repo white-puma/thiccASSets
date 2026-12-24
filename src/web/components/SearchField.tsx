@@ -6,7 +6,10 @@ export function SearchField({
   value,
   onChange,
   onSubmit,
+  plain = false,
 }: {
+  /** Without the list of everything it searches, for guests. */
+  plain?: boolean;
   value: string;
   onChange: (text: string) => void;
   onSubmit: () => void;
@@ -29,7 +32,7 @@ export function SearchField({
           type="search"
           aria-label={t('assets.search')}
           placeholder={t('assets.search')}
-          title={t('assets.searchHelp')}
+          title={plain ? undefined : t('assets.searchHelp')}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className="min-h-11 w-full rounded-lg border border-field bg-panel pr-3 pl-10 placeholder:text-muted"

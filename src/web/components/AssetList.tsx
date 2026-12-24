@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Package } from 'lucide-react';
+import { Lock, Package } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AssetFilters, AssetSummary, BulkChange } from '../../shared/schemas.ts';
@@ -42,6 +42,16 @@ export const isAway = (asset: AssetSummary) =>
   asset.tracking === 'single' &&
   asset.homeLocationId !== null &&
   asset.stock[0]?.locationId !== asset.homeLocationId;
+
+export function PrivateBadge() {
+  const { t } = useTranslation();
+  return (
+    <Badge>
+      <Lock aria-hidden className="mr-1 inline size-3.5 align-[-0.1em]" />
+      {t('privacy.badge')}
+    </Badge>
+  );
+}
 
 /** Assets that match the filters, with a way to change many of them at once. */
 export function AssetList({
@@ -183,6 +193,7 @@ export function AssetRow({
             </Link>
           )}
           {isLow(asset) && <Badge tone="danger">{t('assets.low')}</Badge>}
+          {asset.isPrivate && <PrivateBadge />}
           {asset.archived && <Badge>{t('assets.archived')}</Badge>}
           {status && status.id !== statuses[0]?.id && <Badge>{status.name}</Badge>}
         </span>
@@ -237,6 +248,16 @@ function BulkBar({
   const now = (change: BulkChange) =>
     apply(change).catch((error: unknown) => toast(errorText(error), 'danger'));
 
+  // Whoever looks only at what is private can hardly want to hide it again.
+  const privacy = filters.isPrivate ? 'show' : 'hide';
+  const askPrivacy = () =>
+    setConfirming({
+      title: t(`assets.bulk.${privacy}Title`, { count }),
+      text: t(`assets.bulk.${privacy}Text`),
+      action: t(`assets.bulk.${privacy}`),
+      run: () => apply({ action: 'privacy', isPrivate: privacy === 'hide' }),
+    });
+
   const actions =
     view === 'trash'
       ? [{ label: t('assets.bulk.restore'), run: () => now({ action: 'restore' }) }]
@@ -254,6 +275,7 @@ function BulkBar({
             : policies.length > 0
               ? [{ label: t('assets.bulk.insure'), run: () => setAsking('insure') }]
               : []),
+          { label: t(`assets.bulk.${privacy}`), run: askPrivacy },
           view === 'archived'
             ? { label: t('assets.bulk.unarchive'), run: () => now({ action: 'unarchive' }) }
             : { label: t('assets.bulk.archive'), run: () => now({ action: 'archive' }) },

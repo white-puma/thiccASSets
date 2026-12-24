@@ -96,6 +96,7 @@ function useAssetTable(): (assets: Asset[]) => Table {
       disposedOn: day(asset.disposedOn),
       disposalValue: money(asset.disposalValue),
       archived: yesNo(asset.archived),
+      isPrivate: yesNo(asset.isPrivate),
       description: asset.description,
       notes: asset.notes,
     };

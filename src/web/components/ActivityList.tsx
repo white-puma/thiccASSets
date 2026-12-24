@@ -55,6 +55,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
         {t(`activity.actions.${key}`, {
           target: entry.targetName ?? '',
           count: Number(entry.detail.count ?? 0),
+          guest: String(entry.detail.guest ?? ''),
         })}
       </span>
       <time dateTime={entry.createdAt} className="shrink-0 text-muted">

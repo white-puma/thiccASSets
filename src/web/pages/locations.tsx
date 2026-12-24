@@ -6,6 +6,7 @@ import type { Location } from '../../shared/schemas.ts';
 import { AssetList } from '../components/AssetList.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
 import { LocationDialog, LocationIcon, useLocationSearch } from '../components/LocationPicker.tsx';
+import { ShareDialog } from '../components/Sharing.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
   Button,
@@ -169,6 +170,7 @@ export function LocationPage() {
   const [editing, setEditing] = useState<Location | 'new' | null>(null);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [deep, setDeep] = useState(true);
+  const [sharing, setSharing] = useState(false);
   const location = locations.find((l) => l.id === locationId);
   if (!location) {
     return (
@@ -212,6 +214,11 @@ export function LocationPage() {
             <Button look="secondary" onClick={() => setEditing(location)}>
               {t('app.edit')}
             </Button>
+            {can('guests.share') && (
+              <Button look="secondary" onClick={() => setSharing(true)}>
+                {t('sharing.share')}
+              </Button>
+            )}
             <Button look="danger" onClick={askDelete}>
               {t('locations.delete')}
             </Button>
@@ -272,6 +279,13 @@ export function LocationPage() {
       </div>
       <LocationDialog editing={editing} parentId={locationId} onClose={() => setEditing(null)} />
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+      <ShareDialog
+        open={sharing}
+        onClose={() => setSharing(false)}
+        name={name}
+        locationId={locationId}
+        kept={[parentId]}
+      />
     </>
   );
 }

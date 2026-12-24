@@ -30,11 +30,15 @@ import {
   useToast,
 } from './ui.tsx';
 
-/** The address of a photo or document, for a picture or a link. */
+/** All that this needs to know of an asset. */
+type Files = Pick<Asset, 'id' | 'files'>;
+
+/** The address of a photo or document, for a picture or a link. Guests have one of their own. */
 export function useFileUrl() {
-  const { household } = useHousehold();
+  const { household, can } = useHousehold();
+  const files = can('assets.read') ? 'files' : 'shared/files';
   return (fileId: string, size: FileSize, download = false) =>
-    `/api/v1/households/${household.id}/files/${fileId}/${size}${download ? '?download=true' : ''}`;
+    `/api/v1/households/${household.id}/${files}/${fileId}/${size}${download ? '?download=true' : ''}`;
 }
 
 // Adding ----------------------------------------------------------------------
@@ -152,7 +156,7 @@ export const PICTURES = 'image/*,.heic,.heif';
 
 // Photos ----------------------------------------------------------------------
 
-export function Photos({ asset, editable }: { asset: Asset; editable: boolean }) {
+export function Photos({ asset, editable }: { asset: Files; editable: boolean }) {
   const { t } = useTranslation();
   const url = useFileUrl();
   const upload = useUpload();
@@ -219,7 +223,7 @@ function PhotoViewer({
   editable,
   onClose,
 }: {
-  asset: Asset;
+  asset: Files;
   photos: AssetFile[];
   start: number;
   editable: boolean;
@@ -355,7 +359,7 @@ function PhotoViewer({
 
 // Documents -------------------------------------------------------------------
 
-export function Documents({ asset, editable }: { asset: Asset; editable: boolean }) {
+export function Documents({ asset, editable }: { asset: Files; editable: boolean }) {
   const { t } = useTranslation();
   const clock = useClock();
   const url = useFileUrl();
@@ -489,7 +493,7 @@ function FileMenu({
   extra = [],
   onGone,
 }: {
-  asset: Asset;
+  asset: Files;
   file: AssetFile;
   className: string;
   extra?: { label: string; run: () => unknown }[];

@@ -15,11 +15,13 @@ import {
   type Me,
   type Member,
   PASSWORD_MIN,
+  type PrivateCount,
   THEMES,
   type Theme,
 } from '../../shared/schemas.ts';
 import { ActivityList } from '../components/ActivityList.tsx';
 import { HouseholdFields } from '../components/HouseholdFields.tsx';
+import { GuestAccess, useShares } from '../components/Sharing.tsx';
 import { PageTitle, Tabs, useHousehold, useHouseholdState } from '../components/Shell.tsx';
 import {
   Badge,
@@ -291,7 +293,9 @@ function HouseholdForm() {
   const askLeave = () =>
     setConfirming({
       title: t('householdSettings.leaveConfirm', { name: household.name }),
-      text: t('householdSettings.leaveText'),
+      text: [t('householdSettings.leaveText'), can('assets.write') && t('privacy.leaveText')]
+        .filter(Boolean)
+        .join(' '),
       action: t('householdSettings.leave'),
       danger: true,
       run: async () => {
@@ -342,6 +346,9 @@ export function MembersPage() {
   const invitations = useQuery({ ...queries.invitations(household.id), enabled: manage });
   const [inviting, setInviting] = useState(false);
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const [choosingFor, setChoosingFor] = useState<string | null>(null);
+  const kept = useQuery({ ...queries.privateItems(household.id), enabled: manage });
+  const { shares } = useShares();
   const path = `/households/${household.id}`;
   const reload = () => refresh(['household', household.id], ['me']);
 
@@ -356,10 +363,13 @@ export function MembersPage() {
     }
     await reload();
   };
-  const askRemove = (member: Member) =>
+  const askRemove = (member: Member) => {
+    const count = kept.data?.find((row) => row.userId === member.userId)?.assets ?? 0;
     setConfirming({
       title: t('members.removeTitle', { name: member.name }),
-      text: t('members.removeText'),
+      text: [t('members.removeText'), count > 0 && t('privacy.removeText', { count })]
+        .filter(Boolean)
+        .join(' '),
       action: t('members.remove'),
       danger: true,
       run: async () => {
@@ -368,6 +378,20 @@ export function MembersPage() {
         toast(t('members.removed', { name: member.name }));
       },
     });
+  };
+  const askDrop = ({ userId, name, assets: count }: PrivateCount) =>
+    setConfirming({
+      title: t('privacy.deleteTitle', { name }),
+      text: t('privacy.deleteText', { count }),
+      action: t('assets.deleteForGood'),
+      danger: true,
+      run: async () => {
+        await api.delete(`${path}/private-items/${userId}`);
+        await reload();
+        toast(t('privacy.deleted', { name }));
+      },
+    });
+  const left = kept.data?.filter((row) => !row.isMember) ?? [];
   const revoke = async (invitation: Invitation) => {
     try {
       await api.delete(`${path}/invitations/${invitation.id}`);
@@ -402,7 +426,14 @@ export function MembersPage() {
                   {member.name}
                   {member.userId === me.id && <Badge>{t('members.you')}</Badge>}
                 </p>
-                <p className="text-muted">{member.email}</p>
+                <p className="text-muted wrap-anywhere">{member.email}</p>
+                {member.role === 'guest' && shares && (
+                  <GuestSees
+                    names={shares.filter((s) => s.memberId === member.id).map((s) => s.name)}
+                    name={member.name}
+                    onChoose={() => setChoosingFor(member.id)}
+                  />
+                )}
               </div>
               {manage ? (
                 <div className="flex flex-wrap gap-3">
@@ -440,9 +471,63 @@ export function MembersPage() {
           <WaitingList invitations={invitations.data ?? []} onRevoke={revoke} />
         </Panel>
       )}
+      {left.length > 0 && (
+        <Panel title={t('privacy.left')} intro={t('privacy.leftIntro')}>
+          <ul className="divide-y divide-line">
+            {left.map((row) => (
+              <li key={row.userId} className="flex flex-wrap items-center gap-3 py-3">
+                <div className="min-w-40 flex-1">
+                  <p className="font-semibold">{row.name}</p>
+                  <p className="text-muted">{t('privacy.count', { count: row.assets })}</p>
+                </div>
+                <Button
+                  look="danger"
+                  aria-label={t('privacy.deleteOf', { name: row.name })}
+                  onClick={() => askDrop(row)}
+                >
+                  {t('assets.deleteForGood')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <GuestAccess
+        guest={members.data.find((m) => m.id === choosingFor && m.role === 'guest') ?? null}
+        onClose={() => setChoosingFor(null)}
+      />
       <InviteDialog open={inviting} onClose={() => setInviting(false)} onCreated={reload} />
       <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
     </div>
+  );
+}
+
+/** The first few things a guest sees, and a way to change what those are. */
+function GuestSees({
+  names,
+  name,
+  onChoose,
+}: {
+  names: string[];
+  name: string;
+  onChoose: () => void;
+}) {
+  const { t } = useTranslation();
+  const list = [...names.slice(0, 3), ...(names.length > 3 ? ['…'] : [])].join(', ');
+  return (
+    <p className="flex flex-wrap items-center gap-x-3 text-muted">
+      <span className="wrap-anywhere">
+        {names.length > 0 ? t('sharing.list', { list }) : t('sharing.nothing')}
+      </span>
+      <button
+        type="button"
+        aria-label={t('sharing.chooseOf', { name })}
+        onClick={onChoose}
+        className="min-h-11 cursor-pointer font-semibold text-brand-ink underline"
+      >
+        {t('sharing.choose')}
+      </button>
+    </p>
   );
 }
 

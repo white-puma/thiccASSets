@@ -44,6 +44,7 @@ import {
   ProfilePage,
   SettingsLayout,
 } from './pages/settings.tsx';
+import { SharedAssetPage } from './pages/shared.tsx';
 import { EditTemplatePage, NewTemplatePage } from './pages/templates.tsx';
 
 const root = createRootRoute({ component: Outlet });
@@ -102,6 +103,14 @@ const people = createRoute({
   getParentRoute: () => inside,
   path: '/people',
   component: PeoplePage,
+  beforeLoad: needsHousehold,
+});
+
+/** What a guest sees of one asset. The rest of what is shared with them is on the home page. */
+const shared = createRoute({
+  getParentRoute: () => inside,
+  path: '/shared/$assetId',
+  component: SharedAssetPage,
   beforeLoad: needsHousehold,
 });
 
@@ -267,6 +276,7 @@ export const router = createRouter({
     inside.addChildren([
       home,
       people,
+      shared,
       catalog.addChildren([
         assets,
         newAsset,

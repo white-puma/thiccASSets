@@ -130,7 +130,7 @@ export function EditAssetPage() {
 }
 
 /** An asset, or a template, which has only some of it. */
-type Source = Partial<AssetInput> & { stock?: Stock[] };
+type Source = Partial<AssetInput> & { stock?: Stock[]; isPrivate?: boolean };
 type OwnKey = `fields.${string}`;
 /** The box for one of the household's own fields. The server names it like this in its answers. */
 const ownKey = (fieldId: string): OwnKey => `fields.${fieldId}`;
@@ -185,6 +185,7 @@ function startValues(
     'stock.locationId': startIn ?? source?.homeLocationId ?? place?.locationId ?? null,
     'stock.quantity': '1',
     'stock.spot': '',
+    isPrivate: source?.isPrivate ?? false,
   };
   const ownValues = fields.map(({ id }) => [ownKey(id), source?.fields?.[id] ?? '']);
   return Object.assign(values, Object.fromEntries(ownValues) as Record<OwnKey, string>);
@@ -320,7 +321,7 @@ export function AssetForm({
   const where = editing || isTemplate ? 'homeLocationId' : 'stock.locationId';
   const own = fieldsFor(values.categoryId, (id) => Boolean(values[ownKey(id)]));
   const text = (name: Parameters<typeof field>[0]) => ({ autoComplete: 'off', ...field(name) });
-  const filled = (...names: (keyof Values)[]) => names.some((name) => values[name]?.length);
+  const filled = (...names: (keyof Values)[]) => names.some((name) => Boolean(values[name]));
 
   return (
     <form onSubmit={form.submit} noValidate className="grid gap-6">
@@ -610,6 +611,16 @@ export function AssetForm({
         <TextArea label={t('assets.fields.notes')} {...field('notes')} />
       </Section>
 
+      {!editing && !isTemplate && (
+        <Panel>
+          <CheckField
+            label={t('privacy.field')}
+            help={t('privacy.fieldHelp')}
+            checked={values.isPrivate}
+            onChange={(isPrivate) => set({ isPrivate })}
+          />
+        </Panel>
+      )}
       {!editing && !isTemplate && !copying && <Similar values={values} />}
       <div className="flex flex-wrap justify-end gap-3">
         {isTemplate && editing && (

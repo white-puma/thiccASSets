@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { EllipsisVertical, Plus, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
-import { ASSET_SORTS, ASSET_VIEWS, NONE } from '../../shared/schemas.ts';
+import { ASSET_SORTS, ASSET_VIEWS, assetFiltersSchema, NONE } from '../../shared/schemas.ts';
 import { AssetList } from '../components/AssetList.tsx';
+import { useCatalog } from '../components/Catalog.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from '../components/choices.tsx';
 import { ExportDialog, type ExportSource } from '../components/ExportDialog.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
+import { OwnFieldFilter } from '../components/OwnFields.tsx';
 import { SearchField } from '../components/SearchField.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
@@ -22,7 +24,9 @@ import {
   SelectField,
   useToast,
 } from '../components/ui.tsx';
+import { Views } from '../components/Views.tsx';
 import { api } from '../lib/api.ts';
+import { useTyped } from '../lib/form.ts';
 import { queries, refresh } from '../lib/queries.ts';
 
 /** The filters live in the address, so going back or sending a link keeps them. */
@@ -36,10 +40,17 @@ export const assetSearchSchema = z.object({
   statusId: z.string().optional().catch(undefined),
   ownerId: z.string().optional().catch(undefined),
   tag: z.coerce.string().optional().catch(undefined),
+  fieldId: z.string().optional().catch(undefined),
+  fieldIs: z.coerce.string().max(200).optional().catch(undefined),
+  fieldFrom: z.coerce.string().max(20).optional().catch(undefined),
+  fieldTo: z.coerce.string().max(20).optional().catch(undefined),
   low: z.boolean().optional().catch(undefined),
-  sort: z.enum(ASSET_SORTS).optional().catch(undefined),
+  isPrivate: z.boolean().optional().catch(undefined),
+  sort: assetFiltersSchema.shape.sort.catch(undefined),
 });
 type Filters = z.infer<typeof assetSearchSchema>;
+/** These say more about another filter, so they do not count as one themselves. */
+const DETAILS = new Set(['inside', 'fieldIs', 'fieldFrom', 'fieldTo']);
 
 const route = getRouteApi('/inside/catalog/assets');
 
@@ -52,7 +63,7 @@ export function AssetsPage() {
     navigate({ search: (old) => ({ ...old, ...next }), replace: true });
   const { q, sort, view, ...narrowing } = filters;
   const count = Object.entries(narrowing).filter(
-    ([key, value]) => value !== undefined && key !== 'inside',
+    ([key, value]) => value !== undefined && !DETAILS.has(key),
   ).length;
   const filtered = Boolean(q) || count > 0;
   const [open, setOpen] = useState(count > 0);
@@ -92,6 +103,7 @@ export function AssetsPage() {
             {count > 0 ? t('assets.filtersOn', { count }) : t('assets.filters')}
           </Button>
         </div>
+        <Views filters={filters} />
         {open && <FilterPanel filters={filters} change={change} active={count > 0} />}
         <Panel>
           <AssetList
@@ -127,33 +139,9 @@ export function AssetsPage() {
   );
 }
 
-/** Searches while somebody types, but not for every letter. */
 function SearchBox({ value, onChange }: { value: string; onChange: (text: string) => void }) {
-  const [text, setText] = useState(value);
-  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const sent = useRef(value);
-  // The address can change without this box, for example with the back button.
-  useEffect(() => {
-    if (value !== sent.current) setText(value);
-    sent.current = value;
-  }, [value]);
-  useEffect(() => () => clearTimeout(waiting.current), []);
-  const send = (next: string) => {
-    clearTimeout(waiting.current);
-    sent.current = next;
-    onChange(next);
-  };
-  return (
-    <SearchField
-      value={text}
-      onSubmit={() => send(text)}
-      onChange={(next) => {
-        setText(next);
-        clearTimeout(waiting.current);
-        waiting.current = setTimeout(() => send(next), 250);
-      }}
-    />
-  );
+  const typed = useTyped(value, onChange);
+  return <SearchField value={typed.text} onSubmit={typed.send} onChange={typed.type} />;
 }
 
 function FilterPanel({
@@ -167,6 +155,7 @@ function FilterPanel({
 }) {
   const { t } = useTranslation();
   const { household } = useHousehold();
+  const { fields } = useCatalog();
   const tags = useQuery(queries.tags(household.id));
   const none = <option value={NONE}>{t('app.none')}</option>;
   const location = filters.locationId;
@@ -229,6 +218,7 @@ function FilterPanel({
             </option>
           ))}
         </SelectField>
+        <OwnFieldFilter filters={filters} change={change} />
         <SelectField
           id="filter-view"
           label={t('assets.view')}
@@ -258,12 +248,24 @@ function FilterPanel({
               {t(`assets.sorts.${sort}`)}
             </option>
           ))}
+          {fields.map(({ id, name }) => (
+            <option key={id} value={`field:${id}`}>
+              {name}
+            </option>
+          ))}
         </SelectField>
-        <CheckField
-          label={t('assets.lowOnly')}
-          checked={filters.low === true}
-          onChange={(on) => change({ low: on || undefined })}
-        />
+        <div className="grid">
+          <CheckField
+            label={t('assets.lowOnly')}
+            checked={filters.low === true}
+            onChange={(on) => change({ low: on || undefined })}
+          />
+          <CheckField
+            label={t('privacy.filter')}
+            checked={filters.isPrivate === true}
+            onChange={(on) => change({ isPrivate: on || undefined })}
+          />
+        </div>
       </div>
       {active && (
         <Button
@@ -277,7 +279,12 @@ function FilterPanel({
               statusId: undefined,
               ownerId: undefined,
               tag: undefined,
+              fieldId: undefined,
+              fieldIs: undefined,
+              fieldFrom: undefined,
+              fieldTo: undefined,
               low: undefined,
+              isPrivate: undefined,
             })
           }
         >

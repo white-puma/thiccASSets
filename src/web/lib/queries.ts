@@ -21,7 +21,11 @@ import type {
   Member,
   Person,
   Policy,
+  PrivateCount,
+  SavedView,
   SessionInfo,
+  Share,
+  SharedAsset,
   statusSchema,
   storageSchema,
   Tag,
@@ -94,6 +98,15 @@ export const queries = {
     get<CustomField[]>(['household', id, 'fields'], `/households/${id}/fields`),
   templates: (id: string) =>
     get<Template[]>(['household', id, 'templates'], `/households/${id}/templates`),
+  shares: (id: string) => get<Share[]>(['household', id, 'shares'], `/households/${id}/shares`),
+  shared: (id: string, assetId: string) =>
+    get<SharedAsset>(
+      ['household', id, 'shared', assetId],
+      `/households/${id}/shared/assets/${assetId}`,
+    ),
+  privateItems: (id: string) =>
+    get<PrivateCount[]>(['household', id, 'private-items'], `/households/${id}/private-items`),
+  views: (id: string) => get<SavedView[]>(['household', id, 'views'], `/households/${id}/views`),
   tags: (id: string) => get<Tag[]>(['household', id, 'tags'], `/households/${id}/tags`),
   newestAssets: (id: string) =>
     get<AssetPage>(['household', id, 'assets', 'newest'], assetsPath(id, { sort: 'newest' }, 0, 5)),

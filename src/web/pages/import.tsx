@@ -116,7 +116,7 @@ export function ImportPage() {
 
 // An empty sheet to fill in ---------------------------------------------------
 
-const NOT_IN_EMPTY = new Set(['number', 'archived']);
+const NOT_IN_EMPTY = new Set(['number', 'archived', 'isPrivate']);
 
 function EmptySheets() {
   const { t } = useTranslation();
@@ -414,6 +414,7 @@ function Preview({
   const [addMissing, setAddMissing] = useState(true);
   const [parentId, setParentId] = useState<string | null>(null);
   const [addDuplicates, setAddDuplicates] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
   const [adding, setAdding] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const base = `/households/${household.id}/assets/import`;
@@ -431,6 +432,7 @@ function Preview({
       addMissing,
       parentId: addMissing ? parentId : null,
       addDuplicates,
+      isPrivate,
     };
   };
   const check = useQuery({
@@ -482,6 +484,12 @@ function Preview({
             help={t('sheets.addDuplicatesHelp')}
             checked={addDuplicates}
             onChange={setAddDuplicates}
+          />
+          <CheckField
+            label={t('sheets.isPrivate')}
+            help={t('sheets.isPrivateHelp')}
+            checked={isPrivate}
+            onChange={setIsPrivate}
           />
         </div>
       </Panel>
