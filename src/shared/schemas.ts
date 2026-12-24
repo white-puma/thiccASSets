@@ -252,6 +252,43 @@ export type AssetStatus = z.infer<typeof assetStatusSchema>;
 export const tagSchema = z.object({ id, name: z.string(), assetCount: z.number().int() });
 export type Tag = z.infer<typeof tagSchema>;
 
+/** The new order of a list, by ID. Whatever is left out comes after it. */
+export const orderSchema = z.object({ ids: z.array(id).min(1).max(200) });
+
+// Custom fields ---------------------------------------------------------------
+
+export const FIELD_TYPES = ['text', 'number', 'date', 'yesNo', 'choice', 'link'] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+
+const fieldBase = z.object({
+  name,
+  /** Shown after a number, such as "W" or "cm". */
+  unit: z.string().trim().max(20).default(''),
+  /** What a choice offers. With its ID, a choice can get another name and keep its assets. */
+  choices: z
+    .array(z.object({ id: id.nullable().default(null), name }))
+    .max(100)
+    .default([]),
+  /** The categories whose assets have this field, with their subcategories. Null for all. */
+  categoryIds: z.array(id).max(200).nullable().default(null),
+});
+export const createFieldSchema = fieldBase.extend({ type: z.enum(FIELD_TYPES) });
+export type CreateField = z.infer<typeof createFieldSchema>;
+/** The type stays, because what assets already have would not fit another one. */
+export const updateFieldSchema = fieldBase.extend({ version: versionSchema });
+export type UpdateField = z.infer<typeof updateFieldSchema>;
+export const customFieldSchema = z.object({
+  id,
+  name: z.string(),
+  type: z.enum(FIELD_TYPES),
+  unit: z.string(),
+  choices: z.array(z.object({ id, name: z.string() })),
+  categoryIds: z.array(id).nullable(),
+  assetCount: z.number().int(),
+  version: z.number().int(),
+});
+export type CustomField = z.infer<typeof customFieldSchema>;
+
 // Photos and documents --------------------------------------------------------
 
 /** A photo is shown as a picture. The others are papers, which can be photographed as well. */
@@ -345,6 +382,11 @@ export const assetInputSchema = z.object({
   disposedOn: day,
   disposalValue: money,
   notes: longText,
+  /**
+   * The household's own fields, by ID. Always text: "12.5", "2026-12-24", "true", or the ID of a
+   * choice. An empty text and a field left out both mean that there is nothing.
+   */
+  fields: z.record(id, z.string().max(1000)).default({}),
 });
 export type AssetInput = z.infer<typeof assetInputSchema>;
 
@@ -396,6 +438,7 @@ export const assetSchema = assetSummarySchema.extend({
   disposedOn: z.string().nullable(),
   disposalValue: z.number().int().nullable(),
   notes: z.string(),
+  fields: z.record(z.string(), z.string()),
   /** Photos first, in the order they are shown. */
   files: z.array(assetFileSchema),
   createdAt: isoDate,
@@ -469,6 +512,22 @@ export const bulkAssetsSchema = z.object({
   ]),
 });
 export type BulkChange = z.infer<typeof bulkAssetsSchema>['change'];
+
+// Templates ------------------------------------------------------------------
+
+/** What a new asset starts with. The name is the template's own. */
+export const templateInputSchema = assetInputSchema.omit({
+  assetTag: true,
+  serialNumber: true,
+  purchaseDate: true,
+  warrantyUntil: true,
+  disposedOn: true,
+  disposalValue: true,
+});
+export type TemplateInput = z.infer<typeof templateInputSchema>;
+export const updateTemplateSchema = templateInputSchema.extend({ version: versionSchema });
+export const templateSchema = templateInputSchema.extend({ id, version: z.number().int() });
+export type Template = z.infer<typeof templateSchema>;
 
 // System administration ------------------------------------------------------
 
@@ -574,6 +633,7 @@ export const ERROR_CODES = [
   'tag_taken',
   'inside_itself',
   'last_status',
+  'too_many',
   'not_a_picture',
   'file_too_large',
   'internal',

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import {
   type Asset,
   type AssetInput,
@@ -11,14 +11,12 @@ import {
   type Stock,
   TRASH_DAYS,
 } from '../../shared/schemas.ts';
-import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
 import {
   asset,
   category,
   coOwner,
   household,
-  location,
   person,
   status,
   stock,
@@ -27,9 +25,11 @@ import {
 } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit, SYSTEM_ACTOR } from './audit.ts';
+import { describeFieldChanges, fieldValuesOf, readFieldValues, setFieldValues } from './fields.ts';
 import { filesOf, photosOf } from './files.ts';
 import { removeUnusedTags, setTags } from './lists.ts';
 import { assertLocation, insideOf, locationPath } from './locations.ts';
+import { indexAsset, inList, matches } from './search.ts';
 
 type Row = typeof asset.$inferSelect;
 interface Scope {
@@ -116,64 +116,11 @@ export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
     disposedOn: row.disposedOn,
     disposalValue: row.disposalValue,
     notes: row.notes,
+    fields: fieldValuesOf(db, assetId),
     files,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
-}
-
-const inList = (column: SQL, ids: string[]) =>
-  sql`${column} in (select value from json_each(${JSON.stringify(ids)}))`;
-
-/**
- * Every word has to be somewhere: in the asset's own details, or in the name of its category,
- * owner, tag, status or location. The names are looked up now, so renaming one needs no reindexing.
- */
-function matches(db: Tx, householdId: string, text: string): SQL[] {
-  const words = fold(text).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  const named = (
-    table: typeof location | typeof category | typeof person | typeof status | typeof tag,
-  ) =>
-    db
-      .select({ id: table.id, name: table.name })
-      .from(table)
-      .where(eq(table.householdId, householdId))
-      .all()
-      .map(({ id, name }) => ({ id, name: fold(name) }));
-  const [locations, categories, people, statuses, tags] = [
-    named(location),
-    named(category),
-    named(person),
-    named(status),
-    named(tag),
-  ];
-  return words.map((word) => {
-    if (/^#\d+$/.test(word)) return eq(asset.number, Number(word.slice(1)));
-    const having = (list: { id: string; name: string }[]) =>
-      list.filter((item) => item.name.includes(word)).map((item) => item.id);
-    const categoryIds = having(categories);
-    const ownerIds = having(people);
-    const locationIds = having(locations);
-    const tagIds = having(tags);
-    const statusIds = having(statuses);
-    return or(
-      sql`instr(${asset.searchText}, ${word}) > 0`,
-      categoryIds.length > 0
-        ? sql`${asset.categoryId} in (select ${category.id} from ${category} where ${inList(sql`${category.id}`, categoryIds)} or ${inList(sql`${category.parentId}`, categoryIds)})`
-        : undefined,
-      statusIds.length > 0 ? inList(sql`${asset.statusId}`, statusIds) : undefined,
-      ownerIds.length > 0
-        ? sql`(${inList(sql`${asset.ownerId}`, ownerIds)} or ${asset.id} in (select ${coOwner.assetId} from ${coOwner} where ${inList(sql`${coOwner.personId}`, ownerIds)}))`
-        : undefined,
-      locationIds.length > 0
-        ? sql`${asset.id} in (select ${stock.assetId} from ${stock} where ${stock.locationId} in ${insideOf(locationIds)})`
-        : undefined,
-      tagIds.length > 0
-        ? sql`${asset.id} in (select ${tagging.assetId} from ${tagging} where ${inList(sql`${tagging.tagId}`, tagIds)})`
-        : undefined,
-    ) as SQL;
-  });
 }
 
 const total = sql<number>`(select coalesce(sum(${stock.quantity}), 0) from ${stock} where ${stock.assetId} = ${asset.id})`;
@@ -269,7 +216,7 @@ export function listAssets(
 // Checking and preparing -----------------------------------------------------
 
 /** Refuses anything from another household, and anything that does not exist. */
-function assertReferences(tx: Tx, householdId: string, input: Partial<AssetInput>): void {
+export function assertReferences(tx: Tx, householdId: string, input: Partial<AssetInput>): void {
   const known = (table: typeof category | typeof status | typeof person, id: string) =>
     tx
       .select({ id: table.id })
@@ -299,22 +246,6 @@ function assertTagIsFree(tx: Tx, householdId: string, assetTag: string, own?: st
   }
 }
 
-const SEARCHED = [
-  'name',
-  'assetTag',
-  'manufacturer',
-  'brand',
-  'model',
-  'serialNumber',
-  'barcode',
-  'retailer',
-  'description',
-  'notes',
-] as const satisfies (keyof AssetInput)[];
-
-const searchText = (number: number, input: AssetInput) =>
-  fold([`#${number}`, ...SEARCHED.map((key) => input[key])].join('\n'));
-
 function firstStatus(tx: Tx, householdId: string): string {
   const row = tx
     .select({ id: status.id })
@@ -326,7 +257,7 @@ function firstStatus(tx: Tx, householdId: string): string {
   return row.id;
 }
 
-/** Everything except tags and co-owners, which have tables of their own. */
+/** Everything except tags, co-owners and custom fields, which have tables of their own. */
 function columns(tx: Tx, householdId: string, input: AssetInput, before?: Row) {
   const currency =
     input.currency ??
@@ -337,7 +268,7 @@ function columns(tx: Tx, householdId: string, input: AssetInput, before?: Row) {
       .where(eq(household.id, householdId))
       .get()?.currency ??
     'USD';
-  const { tags: _, coOwnerIds: __, ...rest } = input;
+  const { tags: _, coOwnerIds: __, fields: ___, ...rest } = input;
   return {
     ...rest,
     currency,
@@ -373,6 +304,7 @@ export function createAsset(
     assertReferences(tx, householdId, input);
     assertLocation(tx, householdId, place.locationId, 'stock.locationId');
     assertTagIsFree(tx, householdId, input.assetTag);
+    const fields = readFieldValues(tx, householdId, input.fields);
     const counter = tx
       .update(household)
       .set({ nextAssetNumber: sql`${household.nextAssetNumber} + 1` })
@@ -388,7 +320,7 @@ export function createAsset(
         homeLocationId: single ? (input.homeLocationId ?? place.locationId) : null,
         householdId,
         number,
-        searchText: searchText(number, input),
+        searchText: '',
       })
       .returning()
       .get();
@@ -397,6 +329,8 @@ export function createAsset(
       .run();
     setTags(tx, householdId, row.id, input.tags);
     setCoOwners(tx, row.id, input.ownerId, input.coOwnerIds);
+    setFieldValues(tx, row.id, fields);
+    indexAsset(tx, row.id);
     recordAudit(tx, {
       householdId,
       actor,
@@ -409,7 +343,12 @@ export function createAsset(
 }
 
 /** What changed, in words that still make sense after a person or category is gone. */
-function describeChanges(tx: Tx, before: Asset, after: Asset): Record<string, unknown> {
+function describeChanges(
+  tx: Tx,
+  householdId: string,
+  before: Asset,
+  after: Asset,
+): Record<string, unknown> {
   const nameIn = (table: typeof category | typeof status | typeof person, id: string | null) =>
     id
       ? (tx.select({ name: table.name }).from(table).where(eq(table.id, id)).get()?.name ?? null)
@@ -423,7 +362,7 @@ function describeChanges(tx: Tx, before: Asset, after: Asset): Record<string, un
     return of[key];
   };
   const keys = Object.keys(before).filter(
-    (key) => !['stock', 'version', 'updatedAt', 'archived', 'deletedAt'].includes(key),
+    (key) => !['stock', 'version', 'updatedAt', 'archived', 'deletedAt', 'fields'].includes(key),
   ) as (keyof AssetInput)[];
   const changes: Record<string, unknown> = {};
   for (const key of keys) {
@@ -433,7 +372,7 @@ function describeChanges(tx: Tx, before: Asset, after: Asset): Record<string, un
     const long = key === 'description' || key === 'notes';
     changes[key] = long ? {} : { from, to };
   }
-  return changes;
+  return { ...changes, ...describeFieldChanges(tx, householdId, before.fields, after.fields) };
 }
 
 export function updateAsset(
@@ -448,6 +387,7 @@ export function updateAsset(
     if (row.version !== version) throw staleVersion();
     assertReferences(tx, householdId, input);
     assertTagIsFree(tx, householdId, input.assetTag, assetId);
+    const fields = readFieldValues(tx, householdId, input.fields);
     const before = getAsset(tx, householdId, assetId);
     if (input.tracking === 'single' && row.tracking === 'quantity') {
       // One item cannot be in two places, or be there three times.
@@ -462,15 +402,16 @@ export function updateAsset(
       .set({
         ...columns(tx, householdId, input, row),
         homeLocationId: input.tracking === 'single' ? input.homeLocationId : null,
-        searchText: searchText(row.number, input),
         version: version + 1,
       })
       .where(eq(asset.id, assetId))
       .run();
     setTags(tx, householdId, assetId, input.tags);
     setCoOwners(tx, assetId, input.ownerId, input.coOwnerIds);
+    setFieldValues(tx, assetId, fields);
+    indexAsset(tx, assetId);
     const after = getAsset(tx, householdId, assetId);
-    const changes = describeChanges(tx, before, after);
+    const changes = describeChanges(tx, householdId, before, after);
     if (Object.keys(changes).length > 0) {
       recordAudit(tx, {
         householdId,
@@ -645,7 +586,7 @@ function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): v
           .where(and(eq(coOwner.assetId, assetId), eq(coOwner.personId, change.ownerId)))
           .run();
       }
-      const changes = describeChanges(tx, before, getAsset(tx, householdId, assetId));
+      const changes = describeChanges(tx, householdId, before, getAsset(tx, householdId, assetId));
       if (Object.keys(changes).length > 0) log('asset.updated', { changes });
     }
   }

@@ -19,6 +19,7 @@ const STATUS: Record<ErrorCode, number> = {
   tag_taken: 409,
   inside_itself: 409,
   last_status: 409,
+  too_many: 409,
   backup_invalid: 422,
   not_a_picture: 422,
   file_too_large: 413,

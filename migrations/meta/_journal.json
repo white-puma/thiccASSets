@@ -22,6 +22,13 @@
       "when": 1798071506212,
       "tag": "0002_photos_and_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798072859824,
+      "tag": "0003_fields_and_templates",
+      "breakpoints": true
     }
   ]
 }

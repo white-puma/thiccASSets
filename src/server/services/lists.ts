@@ -8,7 +8,16 @@ import type {
 } from '../../shared/schemas.ts';
 import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { asset, category, household, status, tag, tagging } from '../db/schema.ts';
+import {
+  asset,
+  category,
+  type customField,
+  fieldCategory,
+  household,
+  status,
+  tag,
+  tagging,
+} from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
 import { byName } from './locations.ts';
@@ -175,6 +184,18 @@ export function deleteCategory(
     const { parentId, name } = getCategory(tx, householdId, categoryId);
     tx.update(asset).set({ categoryId: parentId }).where(eq(asset.categoryId, categoryId)).run();
     tx.update(category).set({ parentId: null }).where(eq(category.parentId, categoryId)).run();
+    if (parentId) {
+      // The assets that move up take the fields of this category along.
+      const fields = tx
+        .select()
+        .from(fieldCategory)
+        .where(eq(fieldCategory.categoryId, categoryId))
+        .all();
+      for (const { fieldId } of fields) {
+        const row = { fieldId, categoryId: parentId };
+        tx.insert(fieldCategory).values(row).onConflictDoNothing().run();
+      }
+    }
     tx.delete(category).where(eq(category.id, categoryId)).run();
     const target = { type: 'category', id: categoryId, name };
     recordAudit(tx, { householdId, actor, action: 'category.deleted', target });
@@ -274,6 +295,28 @@ export function deleteStatus(
       target: { type: 'status', id: statusId, name },
       detail: { replacedWith: next.name },
     });
+  });
+}
+
+/** Puts the statuses or custom fields of a household in this order. */
+export function setOrder(
+  db: Db,
+  table: typeof status | typeof customField,
+  householdId: string,
+  ids: string[],
+): void {
+  db.transaction((tx) => {
+    const now = tx
+      .select({ id: table.id })
+      .from(table)
+      .where(eq(table.householdId, householdId))
+      .orderBy(asc(table.position), asc(table.id))
+      .all()
+      .map((row) => row.id);
+    if (ids.some((id) => !now.includes(id))) throw unknownReference('ids');
+    for (const [position, id] of [...new Set([...ids, ...now])].entries()) {
+      tx.update(table).set({ position }).where(eq(table.id, id)).run();
+    }
   });
 }
 

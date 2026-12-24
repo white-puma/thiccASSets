@@ -14,6 +14,7 @@ import type { Role } from '../../shared/access.ts';
 import type {
   Condition,
   DateFormat,
+  FieldType,
   FileKind,
   HouseholdSettings,
   LocationType,
@@ -422,6 +423,80 @@ export const tagging = sqliteTable(
       .references(() => tag.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.assetId, t.tagId] }), index('tagging_tag_idx').on(t.tagId)],
+);
+
+/** A detail that a household keeps about its assets, besides the ones every asset has. */
+export const customField = sqliteTable(
+  'custom_field',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    type: text('type').$type<FieldType>().notNull(),
+    unit: text('unit').notNull().default(''),
+    choices: text('choices', { mode: 'json' }).$type<{ id: string; name: string }[]>().notNull(),
+    /** For every asset. Otherwise `field_category` says for which ones. */
+    everywhere: integer('everywhere', { mode: 'boolean' }).notNull(),
+    position: integer('position').notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('custom_field_household_idx').on(t.householdId, t.position)],
+);
+
+export const fieldCategory = sqliteTable(
+  'field_category',
+  {
+    fieldId: text('field_id')
+      .notNull()
+      .references(() => customField.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => category.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.fieldId, t.categoryId] }),
+    index('field_category_category_idx').on(t.categoryId),
+  ],
+);
+
+/** What an asset has in a custom field. The form of each type is in `shared/fields.ts`. */
+export const fieldValue = sqliteTable(
+  'field_value',
+  {
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    fieldId: text('field_id')
+      .notNull()
+      .references(() => customField.id, { onDelete: 'cascade' }),
+    value: text('value').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.assetId, t.fieldId] }),
+    index('field_value_field_idx').on(t.fieldId, t.value),
+  ],
+);
+
+/** What a new asset can start with. */
+export const template = sqliteTable(
+  'template',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Read with `templateInputSchema`. It can mention things that were deleted since. */
+    content: text('content', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('template_household_idx').on(t.householdId)],
 );
 
 /** A photo or document of an asset. The files are in the folder `files/<id>`. */

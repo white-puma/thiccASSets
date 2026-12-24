@@ -70,6 +70,7 @@
     "tag_taken": "Another asset already has this asset tag. It may be in the trash.",
     "inside_itself": "It cannot go inside itself, or inside something it holds.",
     "last_status": "A household needs at least one status.",
+    "too_many": "There are too many of these already. Delete one you no longer need first.",
     "no_memory": "The server has too little memory to read this picture. Give it more, or save the photo as JPEG first.",
     "not_a_picture": "This file is not a picture that can be shown. It may be damaged.",
     "file_too_large": "This file is larger than the server allows. The person who runs the server can raise UPLOAD_MAX_MB."
