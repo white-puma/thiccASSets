@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { createContext, type ReactNode, use, useMemo } from 'react';
-import type { AssetStatus, Category, Location, Person } from '../../shared/schemas.ts';
+import type { AssetStatus, Category, CustomField, Location, Person } from '../../shared/schemas.ts';
 import { queries } from '../lib/queries.ts';
 import { useHousehold } from './Shell.tsx';
 import { LoadFailed, Loading } from './ui.tsx';
@@ -10,6 +10,8 @@ export interface Catalog {
   categories: Category[];
   statuses: AssetStatus[];
   people: Person[];
+  /** The details this household has added, in the order they are shown. */
+  fields: CustomField[];
   /** The locations directly inside one, or at the top for null. */
   inside: (locationId: string | null) => Location[];
   /** From the outermost location to this one. */
@@ -27,6 +29,7 @@ export function buildCatalog(
   categories: Category[],
   statuses: AssetStatus[],
   people: Person[],
+  fields: CustomField[],
 ): Catalog {
   const byId = new Map(locations.map((l) => [l.id, l]));
   const children = Map.groupBy(locations, (l) => l.parentId);
@@ -51,7 +54,7 @@ export function buildCatalog(
     trail(id)
       .map((l) => l.name)
       .join(' › ') || null;
-  return { locations, categories, statuses, people, inside, trail, path, totalIn };
+  return { locations, categories, statuses, people, fields, inside, trail, path, totalIn };
 }
 
 /** Loads the names that assets refer to, once for every page about assets and locations. */
@@ -61,13 +64,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const categories = useQuery(queries.categories(household.id));
   const statuses = useQuery(queries.statuses(household.id));
   const people = useQuery(queries.people(household.id));
-  const all = [locations, categories, statuses, people];
+  const fields = useQuery(queries.fields(household.id));
+  const all = [locations, categories, statuses, people, fields];
   const catalog = useMemo(
     () =>
-      locations.data && categories.data && statuses.data && people.data
-        ? buildCatalog(locations.data, categories.data, statuses.data, people.data)
+      locations.data && categories.data && statuses.data && people.data && fields.data
+        ? buildCatalog(locations.data, categories.data, statuses.data, people.data, fields.data)
         : null,
-    [locations.data, categories.data, statuses.data, people.data],
+    [locations.data, categories.data, statuses.data, people.data, fields.data],
   );
   if (catalog) return <CatalogContext value={catalog}>{children}</CatalogContext>;
   const failed = all.find((query) => query.error);

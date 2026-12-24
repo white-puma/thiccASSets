@@ -8,10 +8,14 @@ import {
   type AssetInput,
   assetInputSchema,
   CONDITIONS,
+  type CustomField,
   createAssetSchema,
+  type Stock,
   type Tag,
+  type Template,
   TRACKING,
   type Tracking,
+  templateInputSchema,
 } from '../../shared/schemas.ts';
 import { fold } from '../../shared/text.ts';
 import { useCatalog } from '../components/Catalog.tsx';
@@ -24,10 +28,13 @@ import {
   useUpload,
 } from '../components/Files.tsx';
 import { LocationDialog, LocationPicker } from '../components/LocationPicker.tsx';
+import { OwnFieldInput, useFieldsFor } from '../components/OwnFields.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
   Button,
   CheckField,
+  type Confirmation,
+  ConfirmDialog,
   LoadFailed,
   Loading,
   Notice,
@@ -50,16 +57,47 @@ const editRoute = getRouteApi('/inside/catalog/assets/$assetId/edit');
 export function NewAssetPage() {
   const { t } = useTranslation();
   const { household } = useHousehold();
-  const { copy, locationId } = newRoute.useSearch();
+  const { copy, locationId, template: templateId } = newRoute.useSearch();
+  const navigate = useNavigate();
   const source = useQuery({ ...queries.asset(household.id, copy ?? ''), enabled: Boolean(copy) });
-  if (copy && source.isPending) return <Loading />;
+  const templates = useQuery(queries.templates(household.id));
+  if ((copy && source.isPending) || templates.isPending) return <Loading />;
   if (source.error) return <LoadFailed error={source.error} retry={source.refetch} />;
+  const template = templates.data?.find((item) => item.id === templateId);
   return (
     <>
       <PageTitle
         title={source.data ? t('assets.copyTitle', { name: source.data.name }) : t('assets.new')}
       />
-      <AssetForm source={source.data ?? null} startIn={locationId ?? null} />
+      {!copy && templates.data && templates.data.length > 0 && (
+        <div className="mb-6">
+          <SelectField
+            id="template"
+            label={t('templates.use')}
+            value={template?.id ?? ''}
+            onChange={(event) =>
+              navigate({
+                to: '/assets/new',
+                search: { locationId, template: event.target.value || undefined },
+                replace: true,
+              })
+            }
+          >
+            <option value="">{t('app.none')}</option>
+            {templates.data.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
+      <AssetForm
+        // Another template starts the form again.
+        key={template?.id}
+        source={source.data ?? (template ? { ...template, name: '' } : null)}
+        startIn={locationId ?? null}
+      />
     </>
   );
 }
@@ -79,19 +117,31 @@ export function EditAssetPage() {
   return (
     <>
       <PageTitle title={t('assets.editTitle', { name: opened.name })} />
-      <AssetForm editing={opened} source={opened} startIn={null} />
+      <AssetForm editing={opened} source={opened} />
     </>
   );
 }
 
+/** An asset, or a template, which has only some of it. */
+type Source = Partial<AssetInput> & { stock?: Stock[] };
+type OwnKey = `fields.${string}`;
+/** The box for one of the household's own fields. The server names it like this in its answers. */
+const ownKey = (fieldId: string): OwnKey => `fields.${fieldId}`;
+
 /** What the form holds: text as it was typed, turned into an asset by `toAsset`. */
-function startValues(source: Asset | null, copying: boolean, startIn: string | null, own: string) {
+function startValues(
+  source: Source | null,
+  copying: boolean,
+  startIn: string | null,
+  own: string,
+  fields: CustomField[],
+) {
   const currency = source?.currency ?? own;
   const price = (amount: number | null | undefined) => moneyText(amount ?? null, currency);
-  const place = source?.stock[0];
+  const place = source?.stock?.[0];
   // A copy is another thing of the same kind, so it cannot have the same serial number.
   const unique = (text: string | undefined) => (copying ? '' : (text ?? ''));
-  return {
+  const values = {
     name: source?.name ?? '',
     description: source?.description ?? '',
     assetTag: unique(source?.assetTag),
@@ -103,7 +153,7 @@ function startValues(source: Asset | null, copying: boolean, startIn: string | n
     model: source?.model ?? '',
     serialNumber: unique(source?.serialNumber),
     barcode: source?.barcode ?? '',
-    tags: source?.tags.join(', ') ?? '',
+    tags: source?.tags?.join(', ') ?? '',
     tracking: (source?.tracking ?? 'single') as Tracking,
     unit: source?.unit ?? '',
     minQuantity: source?.minQuantity?.toString() ?? '',
@@ -124,6 +174,8 @@ function startValues(source: Asset | null, copying: boolean, startIn: string | n
     'stock.quantity': '1',
     'stock.spot': '',
   };
+  const ownValues = fields.map(({ id }) => [ownKey(id), source?.fields?.[id] ?? '']);
+  return Object.assign(values, Object.fromEntries(ownValues) as Record<OwnKey, string>);
 }
 type Values = ReturnType<typeof startValues>;
 
@@ -136,7 +188,7 @@ export const splitTags = (text: string) =>
     .map((tag) => tag.trim())
     .filter(Boolean);
 
-function toAsset(values: Values) {
+function toAsset(values: Values, fields: CustomField[], isTemplate: boolean) {
   const price = (text: string) => parseMoney(text, values.currency);
   const counted = values.tracking === 'quantity';
   return {
@@ -144,7 +196,7 @@ function toAsset(values: Values) {
     condition: values.condition || null,
     tags: splitTags(values.tags),
     minQuantity: counted && values.minQuantity.trim() ? whole(values.minQuantity) : null,
-    homeLocationId: counted ? null : values.homeLocationId,
+    homeLocationId: counted && !isTemplate ? null : values.homeLocationId,
     purchaseDate: values.purchaseDate || null,
     purchasePrice: price(values.purchasePrice),
     currentValue: price(values.currentValue),
@@ -157,23 +209,29 @@ function toAsset(values: Values) {
       quantity: counted ? whole(values['stock.quantity']) : 1,
       spot: values['stock.spot'],
     },
+    fields: Object.fromEntries(fields.map(({ id }) => [id, values[ownKey(id)] ?? ''])),
   };
 }
 
-function AssetForm({
+/** Adds or changes an asset or, with fewer boxes, a template. */
+export function AssetForm({
+  kind = 'asset',
   editing = null,
   source,
-  startIn,
+  startIn = null,
 }: {
-  /** The asset to change. Without one, this adds a new asset. */
-  editing?: Asset | null;
-  /** Where the first values come from: the asset itself, or the one that is copied. */
-  source: Asset | null;
-  startIn: string | null;
+  kind?: 'asset' | 'template';
+  /** What to change. Without it, this adds a new one. */
+  editing?: Asset | Template | null;
+  /** Where the first values come from: what is changed or copied, or a template. */
+  source: Source | null;
+  startIn?: string | null;
 }) {
   const { t } = useTranslation();
   const { household } = useHousehold();
-  const { statuses, people } = useCatalog();
+  const { statuses, people, fields } = useCatalog();
+  const fieldsFor = useFieldsFor();
+  const isTemplate = kind === 'template';
   const navigate = useNavigate();
   const toast = useToast();
   const tags = useQuery(queries.tags(household.id));
@@ -182,13 +240,14 @@ function AssetForm({
   const [addingLocation, setAddingLocation] = useState(false);
   const [photos, setPhotos] = useState<File[]>([]);
   const upload = useUpload();
-  const path = `/households/${household.id}/assets`;
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  const path = `/households/${household.id}/${kind}s`;
 
   const form = useForm({
-    schema: editing ? assetInputSchema : createAssetSchema,
-    initial: startValues(source, !editing, startIn, household.currency),
-    prepare: toAsset,
-    onSubmit: async (values: AssetInput) => {
+    schema: isTemplate ? templateInputSchema : editing ? assetInputSchema : createAssetSchema,
+    initial: startValues(source, !editing, startIn, household.currency, fields),
+    prepare: (values) => toAsset(values, fields, isTemplate),
+    onSubmit: async (values) => {
       const saved = editing
         ? await api.put<Asset>(`${path}/${editing.id}`, { ...values, version: editing.version })
         : await api.post<Asset>(path, values);
@@ -197,7 +256,8 @@ function AssetForm({
         setPhotos([]);
       }
       toast(editing ? t('app.saved') : t('assets.created', { name: saved.name }));
-      if (another.current) {
+      if (isTemplate) await navigate({ to: '/settings/lists' });
+      else if (another.current) {
         const { name: _, assetTag: __, serialNumber: ___, barcode: ____, ...kept } = form.values;
         form.reset({ ...kept, name: '', assetTag: '', serialNumber: '', barcode: '' });
         document.getElementById(form.field('name').id)?.focus();
@@ -207,14 +267,33 @@ function AssetForm({
     },
   });
   const { values, field, set } = form;
+  const askDelete = ({ id, name }: { id: string; name: string }) =>
+    setConfirming({
+      title: t('lists.deleteCategoryTitle', { name }),
+      text: t('templates.deleteText'),
+      action: t('app.delete'),
+      danger: true,
+      run: async () => {
+        await api.delete(`${path}/${id}`);
+        toast(t('lists.deleted', { name }));
+        await navigate({ to: '/settings/lists' });
+        await refresh(['household', household.id]);
+      },
+    });
   const picked = (name: 'categoryId' | 'statusId' | 'ownerId') => {
     const { id, error } = field(name);
-    return { id, error, value: values[name], onChange: (v: string | null) => set({ [name]: v }) };
+    return {
+      id,
+      error,
+      value: values[name],
+      onChange: (v: string | null) => set({ [name]: v } as Partial<Values>),
+    };
   };
   const counted = values.tracking === 'quantity';
   const status = statuses.find((s) => s.id === values.statusId) ?? statuses[0];
   const others = people.filter((p) => p.id !== values.ownerId);
-  const where = editing ? 'homeLocationId' : 'stock.locationId';
+  const where = editing || isTemplate ? 'homeLocationId' : 'stock.locationId';
+  const own = fieldsFor(values.categoryId, (id) => Boolean(values[ownKey(id)]));
   const text = (name: Parameters<typeof field>[0]) => ({ autoComplete: 'off', ...field(name) });
   const filled = (...names: (keyof Values)[]) => names.some((name) => values[name]?.length);
 
@@ -224,15 +303,17 @@ function AssetForm({
       <Panel title={t('assets.sections.basics')}>
         <div className="grid gap-4">
           <TextField
-            label={t('assets.fields.name')}
-            placeholder={t('assets.fields.namePlaceholder')}
+            label={t(isTemplate ? 'templates.name' : 'assets.fields.name')}
+            placeholder={t(
+              isTemplate ? 'templates.namePlaceholder' : 'assets.fields.namePlaceholder',
+            )}
             {...text('name')}
           />
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <CategorySelect none={t('app.none')} {...picked('categoryId')} />
             <StatusSelect {...picked('statusId')} value={status?.id ?? null} />
           </div>
-          {status?.isGone && (
+          {status?.isGone && !isTemplate && (
             <div className="grid items-start gap-4 sm:grid-cols-2">
               <TextField
                 type="date"
@@ -268,7 +349,7 @@ function AssetForm({
           </fieldset>
           {counted && (
             <div className="grid items-start gap-4 sm:grid-cols-3">
-              {!editing && (
+              {!editing && !isTemplate && (
                 <TextField
                   inputMode="numeric"
                   label={t('assets.fields.quantity')}
@@ -288,17 +369,21 @@ function AssetForm({
               />
             </div>
           )}
-          {!(editing && counted) && (
+          {(!(editing && counted) || isTemplate) && (
             <div className="grid items-start gap-4 sm:grid-cols-2">
               <div className="grid justify-items-start">
                 <div className="w-full">
                   <LocationPicker
                     id={field(where).id}
-                    label={t(editing ? 'assets.fields.homeLocationId' : 'assets.fields.location')}
+                    label={t(
+                      where === 'homeLocationId'
+                        ? 'assets.fields.homeLocationId'
+                        : 'assets.fields.location',
+                    )}
                     none={t('locations.none')}
                     value={values[where]}
                     error={field(where).error}
-                    onChange={(locationId) => set({ [where]: locationId })}
+                    onChange={(locationId) => set({ [where]: locationId } as Partial<Values>)}
                   />
                 </div>
                 <Button look="quiet" className="-ml-3" onClick={() => setAddingLocation(true)}>
@@ -306,7 +391,7 @@ function AssetForm({
                   {t('assets.newLocation')}
                 </Button>
               </div>
-              {!editing && (
+              {!editing && !isTemplate && (
                 <TextField
                   label={t('assets.fields.spot')}
                   placeholder={t('assets.fields.spotPlaceholder')}
@@ -315,7 +400,7 @@ function AssetForm({
               )}
             </div>
           )}
-          {!editing && (
+          {!editing && !isTemplate && (
             <div className="grid gap-3">
               <p className="font-semibold">{t('files.photos')}</p>
               {photos.length > 0 && (
@@ -342,6 +427,16 @@ function AssetForm({
         </div>
       </Panel>
 
+      {own.length > 0 && (
+        <Section title={t('assets.sections.own')} open>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            {own.map((item) => (
+              <OwnFieldInput key={item.id} field={item} {...field(ownKey(item.id))} />
+            ))}
+          </div>
+        </Section>
+      )}
+
       <Section
         title={t('assets.sections.details')}
         open={filled('brand', 'model', 'serialNumber', 'tags', 'condition', 'barcode', 'assetTag')}
@@ -349,14 +444,18 @@ function AssetForm({
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <TextField label={t('assets.fields.brand')} {...text('brand')} />
           <TextField label={t('assets.fields.model')} {...text('model')} />
-          <TextField label={t('assets.fields.serialNumber')} {...text('serialNumber')} />
+          {!isTemplate && (
+            <TextField label={t('assets.fields.serialNumber')} {...text('serialNumber')} />
+          )}
           <TextField label={t('assets.fields.manufacturer')} {...text('manufacturer')} />
           <TextField label={t('assets.fields.barcode')} {...text('barcode')} />
-          <TextField
-            label={t('assets.fields.assetTag')}
-            help={t('assets.fields.assetTagHelp')}
-            {...text('assetTag')}
-          />
+          {!isTemplate && (
+            <TextField
+              label={t('assets.fields.assetTag')}
+              help={t('assets.fields.assetTagHelp')}
+              {...text('assetTag')}
+            />
+          )}
           <SelectField label={t('assets.fields.condition')} {...field('condition')}>
             <option value="">{t('app.none')}</option>
             {CONDITIONS.map((condition) => (
@@ -424,11 +523,13 @@ function AssetForm({
         )}
       >
         <div className="grid items-start gap-4 sm:grid-cols-2">
-          <TextField
-            type="date"
-            label={t('assets.fields.purchaseDate')}
-            {...text('purchaseDate')}
-          />
+          {!isTemplate && (
+            <TextField
+              type="date"
+              label={t('assets.fields.purchaseDate')}
+              {...text('purchaseDate')}
+            />
+          )}
           <TextField label={t('assets.fields.retailer')} {...text('retailer')} />
           <TextField
             inputMode="decimal"
@@ -452,11 +553,13 @@ function AssetForm({
             label={t('assets.fields.replacementValue')}
             {...text('replacementValue')}
           />
-          <TextField
-            type="date"
-            label={t('assets.fields.warrantyUntil')}
-            {...text('warrantyUntil')}
-          />
+          {!isTemplate && (
+            <TextField
+              type="date"
+              label={t('assets.fields.warrantyUntil')}
+              {...text('warrantyUntil')}
+            />
+          )}
         </div>
       </Section>
 
@@ -466,10 +569,15 @@ function AssetForm({
       </Section>
 
       <div className="flex flex-wrap justify-end gap-3">
+        {isTemplate && editing && (
+          <Button look="danger" className="mr-auto" onClick={() => askDelete(editing)}>
+            {t('app.delete')}
+          </Button>
+        )}
         <Button look="secondary" onClick={() => window.history.back()}>
           {t('app.cancel')}
         </Button>
-        {!editing && (
+        {!editing && !isTemplate && (
           <Button
             type="submit"
             look="secondary"
@@ -488,15 +596,16 @@ function AssetForm({
             another.current = false;
           }}
         >
-          {editing ? t('app.save') : t('assets.add')}
+          {editing ? t('app.save') : t(isTemplate ? 'templates.add' : 'assets.add')}
         </Button>
       </div>
       <LocationDialog
         editing={addingLocation ? 'new' : null}
         parentId={values[where]}
         onClose={() => setAddingLocation(false)}
-        onSaved={(location) => set({ [where]: location.id })}
+        onSaved={(location) => set({ [where]: location.id } as Partial<Values>)}
       />
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
     </form>
   );
 }

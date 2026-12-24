@@ -41,6 +41,7 @@ import {
   ProfilePage,
   SettingsLayout,
 } from './pages/settings.tsx';
+import { EditTemplatePage, NewTemplatePage } from './pages/templates.tsx';
 
 const root = createRootRoute({ component: Outlet });
 
@@ -120,6 +121,7 @@ const newAsset = createRoute({
   component: NewAssetPage,
   validateSearch: z.object({
     copy: z.string().optional().catch(undefined),
+    template: z.string().optional().catch(undefined),
     locationId: z.string().optional().catch(undefined),
   }),
 });
@@ -132,6 +134,17 @@ const editAsset = createRoute({
   getParentRoute: () => catalog,
   path: '/assets/$assetId/edit',
   component: EditAssetPage,
+});
+const newTemplate = createRoute({
+  getParentRoute: () => catalog,
+  path: '/templates/new',
+  component: NewTemplatePage,
+  validateSearch: z.object({ from: z.string().optional().catch(undefined) }),
+});
+const template = createRoute({
+  getParentRoute: () => catalog,
+  path: '/templates/$templateId',
+  component: EditTemplatePage,
 });
 const locations = createRoute({
   getParentRoute: () => catalog,
@@ -221,7 +234,16 @@ export const router = createRouter({
     inside.addChildren([
       home,
       people,
-      catalog.addChildren([assets, newAsset, asset, editAsset, locations, location]),
+      catalog.addChildren([
+        assets,
+        newAsset,
+        asset,
+        editAsset,
+        newTemplate,
+        template,
+        locations,
+        location,
+      ]),
       settings.addChildren(settingsPages),
       server.addChildren(serverPages),
     ]),

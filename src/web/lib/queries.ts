@@ -10,6 +10,7 @@ import type {
   auditPageSchema,
   backupStatusSchema,
   Category,
+  CustomField,
   Invitation,
   Location,
   Me,
@@ -19,6 +20,7 @@ import type {
   statusSchema,
   storageSchema,
   Tag,
+  Template,
 } from '../../shared/schemas.ts';
 import { ApiError, api } from './api.ts';
 
@@ -73,6 +75,10 @@ export const queries = {
     get<Category[]>(['household', id, 'categories'], `/households/${id}/categories`),
   statuses: (id: string) =>
     get<AssetStatus[]>(['household', id, 'statuses'], `/households/${id}/statuses`),
+  fields: (id: string) =>
+    get<CustomField[]>(['household', id, 'fields'], `/households/${id}/fields`),
+  templates: (id: string) =>
+    get<Template[]>(['household', id, 'templates'], `/households/${id}/templates`),
   tags: (id: string) => get<Tag[]>(['household', id, 'tags'], `/households/${id}/tags`),
   newestAssets: (id: string) =>
     get<AssetPage>(['household', id, 'assets', 'newest'], assetsPath(id, { sort: 'newest' }, 0, 5)),

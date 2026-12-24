@@ -1,4 +1,4 @@
-import { Pencil, Plus } from 'lucide-react';
+import { ArrowUp, Pencil, Plus } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -24,8 +24,10 @@ import {
   useToast,
 } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
-import { useForm } from '../lib/form.ts';
+import { errorText, useForm } from '../lib/form.ts';
 import { refresh } from '../lib/queries.ts';
+import { Fields } from './fields.tsx';
+import { Templates } from './templates.tsx';
 
 export function ListsPage() {
   return (
@@ -33,39 +35,73 @@ export function ListsPage() {
       <div className="grid gap-6">
         <Categories />
         <Statuses />
+        <Fields />
+        <Templates />
       </div>
     </CatalogProvider>
   );
 }
 
-/** What both lists need: where to save, and what to do after that. */
-function useLists(kind: 'categories' | 'statuses') {
+/** What every list needs: where to save, and what to do after that. */
+export function useLists(kind: 'categories' | 'statuses' | 'fields') {
   const { household, can } = useHousehold();
+  const toast = useToast();
+  const path = `/households/${household.id}/${kind}`;
+  const reload = () => refresh(['household', household.id]);
   return {
     editable: can('assets.write'),
-    path: `/households/${household.id}/${kind}`,
-    reload: () => refresh(['household', household.id]),
+    path,
+    reload,
+    moveUp: async (list: { id: string }[], index: number) => {
+      const ids = list.map((item) => item.id);
+      const [moved = ''] = ids.splice(index, 1);
+      ids.splice(index - 1, 0, moved);
+      try {
+        await api.put(`${path}/order`, { ids });
+      } catch (error) {
+        toast(errorText(error), 'danger');
+      }
+      await reload();
+    },
   };
 }
 
-function Row({
+export function Row({
   name,
+  note,
   indent = false,
   children,
   onEdit,
+  onUp,
 }: {
   name: string;
+  note?: string;
   indent?: boolean;
   children?: ReactNode;
   onEdit?: (() => void) | undefined;
+  /** Puts it one place higher. Null for the first one, and left out when there is no order. */
+  onUp?: (() => void) | null | undefined;
 }) {
   const { t } = useTranslation();
   return (
     <li className="relative flex min-h-12 items-center gap-3 py-1">
       <span className={`min-w-0 flex-1 wrap-anywhere ${indent ? 'pl-6' : 'font-semibold'}`}>
         {name}
+        {note && <span className="block pb-1 text-sm font-normal text-muted">{note}</span>}
       </span>
       {children}
+      {onUp !== undefined && (
+        <button
+          type="button"
+          onClick={onUp ?? undefined}
+          // Not "disabled", which would take the keyboard away from it on reaching the top.
+          aria-disabled={onUp === null}
+          aria-label={t('lists.moveUp', { name })}
+          className="relative aria-disabled:cursor-default aria-disabled:opacity-30 z-10 grid size-11 cursor-pointer place-items-center rounded-lg text-muted hover:bg-sunken"
+        >
+          <ArrowUp aria-hidden className="size-5" />
+        </button>
+      )}
       {onEdit && (
         // The button is stretched over the whole row, so anywhere on it can be tapped.
         <button
@@ -209,7 +245,7 @@ function CategoryForm({
   );
 }
 
-function FormButtons({
+export function FormButtons({
   busy,
   action,
   onDelete,
@@ -236,7 +272,7 @@ function FormButtons({
 function Statuses() {
   const { t } = useTranslation();
   const { statuses } = useCatalog();
-  const { editable } = useLists('statuses');
+  const { editable, moveUp } = useLists('statuses');
   const [editing, setEditing] = useState<AssetStatus | 'new' | null>(null);
   const [deleting, setDeleting] = useState<AssetStatus | null>(null);
   return (
@@ -253,11 +289,12 @@ function Statuses() {
       }
     >
       <ul className="divide-y divide-line">
-        {statuses.map((status) => (
+        {statuses.map((status, index) => (
           <Row
             key={status.id}
             name={status.name}
             onEdit={editable ? () => setEditing(status) : undefined}
+            onUp={editable ? (index > 0 ? () => moveUp(statuses, index) : null) : undefined}
           >
             {status.isGone && <Badge>{t('lists.gone')}</Badge>}
           </Row>

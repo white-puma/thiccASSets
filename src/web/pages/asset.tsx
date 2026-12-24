@@ -7,6 +7,7 @@ import {
   type Asset,
   type AuditEntry,
   type BulkChange,
+  type FieldType,
   type FileKind,
   moveAssetSchema,
   type Stock,
@@ -17,6 +18,7 @@ import { isAway, isLow, quantityOf } from '../components/AssetList.tsx';
 import { useCatalog } from '../components/Catalog.tsx';
 import { Documents, Photos } from '../components/Files.tsx';
 import { LocationPicker } from '../components/LocationPicker.tsx';
+import { useFieldsFor, useShowField } from '../components/OwnFields.tsx';
 import { PageTitle, useHousehold } from '../components/Shell.tsx';
 import {
   Badge,
@@ -134,6 +136,10 @@ function AssetView({ asset }: { asset: Asset }) {
                 {
                   label: t('assets.copy'),
                   run: () => navigate({ to: '/assets/new', search: { copy: id } }),
+                },
+                {
+                  label: t('templates.save'),
+                  run: () => navigate({ to: '/templates/new', search: { from: id } }),
                 },
                 asset.archived
                   ? {
@@ -525,6 +531,11 @@ function Facts({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const { household } = useHousehold();
   const { categories, people } = useCatalog();
+  const showField = useShowField();
+  const own = useFieldsFor()(null, (id) => id in asset.fields).map((field): [string, ReactNode] => [
+    field.name,
+    showField(field, asset.fields[field.id]),
+  ]);
   const day = useDay();
   const clock = useClock();
   const price = (amount: number | null) =>
@@ -581,10 +592,12 @@ function Facts({ asset }: { asset: Asset }) {
     ['disposedOn', asset.disposedOn && day(asset.disposedOn)],
     ['disposalValue', price(asset.disposalValue)],
   ];
+  const named = (facts: [keyof typeof FIELDS, ReactNode][]) =>
+    facts.map(([key, value]): [string, ReactNode] => [t(`assets.fields.${key}`), value]);
   return (
     <>
-      <FactPanel title={t('assets.sections.details')} facts={details} />
-      <FactPanel title={t('assets.sections.money')} facts={money} />
+      <FactPanel title={t('assets.sections.details')} facts={[...named(details), ...own]} />
+      <FactPanel title={t('assets.sections.money')} facts={named(money)} />
       {(asset.description || asset.notes) && (
         <Panel title={t('assets.sections.notes')}>
           <div className="grid max-w-prose gap-4 whitespace-pre-line wrap-anywhere">
@@ -598,16 +611,16 @@ function Facts({ asset }: { asset: Asset }) {
 }
 
 /** Only what somebody filled in. */
-function FactPanel({ title, facts }: { title: string; facts: [keyof typeof FIELDS, ReactNode][] }) {
-  const { t } = useTranslation();
+function FactPanel({ title, facts }: { title: string; facts: [string, ReactNode][] }) {
   const known = facts.filter(([, value]) => value || value === 0);
   if (known.length === 0) return null;
   return (
     <Panel title={title}>
       <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        {known.map(([key, value]) => (
-          <div key={key} className="grid content-start gap-0.5">
-            <dt className="text-sm text-muted">{t(`assets.fields.${key}`)}</dt>
+        {known.map(([label, value], index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: two fields can have the same name
+          <div key={index} className="grid content-start gap-0.5">
+            <dt className="text-sm text-muted">{label}</dt>
             <dd className="font-semibold wrap-anywhere">{value}</dd>
           </div>
         ))}
@@ -678,14 +691,15 @@ function useDescribe(): (entry: AuditEntry) => string[] {
   const day = useDay();
   return ({ action, detail }) => {
     const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
-    const show = (key: string, value: unknown): string => {
+    const show = (key: string, value: unknown, type?: FieldType): string => {
       if (value === null || value === undefined || value === '') return t('assets.history.nothing');
       if (Array.isArray(value)) return value.join(', ') || t('assets.history.nothing');
       if (MONEY.has(key)) {
         const currency = text(detail.currency) ?? household.currency;
         return formatMoney(Number(value), currency, household.currency);
       }
-      if (DAYS.has(key)) return day(String(value));
+      if (type === 'yesNo') return t(value === 'true' ? 'app.yes' : 'app.no');
+      if (DAYS.has(key) || type === 'date') return day(String(value));
       if (key === 'condition') {
         return t(`assets.conditions.${value as NonNullable<Asset['condition']>}`);
       }
@@ -704,14 +718,18 @@ function useDescribe(): (entry: AuditEntry) => string[] {
       case 'asset.stock_changed':
         return [t('assets.history.stock', { from: String(detail.from), to: String(detail.to) })];
       case 'asset.updated': {
-        const changes = (detail.changes ?? {}) as Record<string, { from?: unknown; to?: unknown }>;
+        const changes = (detail.changes ?? {}) as Record<
+          string,
+          { from?: unknown; to?: unknown; name?: string; type?: FieldType }
+        >;
         return Object.entries(changes).map(([key, change]) => {
-          const field = key in FIELDS ? t(`assets.fields.${key as keyof typeof FIELDS}`) : key;
+          const field =
+            key in FIELDS ? t(`assets.fields.${key as keyof typeof FIELDS}`) : (change.name ?? key);
           return 'to' in change
             ? t('assets.history.change', {
                 field,
-                from: show(key, change.from),
-                to: show(key, change.to),
+                from: show(key, change.from, change.type),
+                to: show(key, change.to, change.type),
               })
             : t('assets.history.changed', { field });
         });

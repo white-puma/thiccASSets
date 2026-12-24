@@ -17,6 +17,8 @@
     "crashTitle": "This page stopped working",
     "crashText": "Your data is safe. Reload the page, and if it happens again, check the server log.",
     "none": "None",
+    "yes": "Yes",
+    "no": "No",
     "any": "Any",
     "edit": "Edit",
     "delete": "Delete",
@@ -312,7 +314,13 @@
       "asset_file_added": "added a photo or document to {{target}}",
       "asset_file_changed": "changed the name or kind of a file at {{target}}",
       "asset_file_deleted": "deleted a photo or document from {{target}}",
-      "backup_uploaded": "uploaded a backup"
+      "backup_uploaded": "uploaded a backup",
+      "field_created": "added the field {{target}}",
+      "field_updated": "changed the field {{target}}",
+      "field_deleted": "deleted the field {{target}}",
+      "template_created": "added the template {{target}}",
+      "template_updated": "changed the template {{target}}",
+      "template_deleted": "deleted the template {{target}}"
     }
   },
   "admin": {
@@ -453,6 +461,48 @@
     "low": "There may be too little free space for the next backup. Delete backups you no longer need, or make room on this server.",
     "limit": "Each backup holds every photo and document again. Deleted ones leave the disk during the night. One file can be up to {{size}}, which the setting UPLOAD_MAX_MB changes."
   },
+  "fields": {
+    "title": "Your own fields",
+    "intro": "Details you want to keep that are not there yet, such as a number plate or a battery type.",
+    "add": "Add field",
+    "empty": "No fields of your own yet",
+    "namePlaceholder": "Number plate",
+    "type": "What goes in it",
+    "typeFixed": "This stays as it is, because of what assets already have in it.",
+    "types": {
+      "text": "Text",
+      "number": "A number",
+      "date": "A date",
+      "yesNo": "Yes or no",
+      "choice": "One of several choices",
+      "link": "A web address"
+    },
+    "unitPlaceholder": "W, cm, kg",
+    "choices": "Choices",
+    "choice": "Choice {{number}}",
+    "addChoice": "Add a choice",
+    "removeChoice": "Remove {{name}}",
+    "choicesWrong": "Fill in at least one choice, each with a different name.",
+    "choicesHelp": "A choice with another name stays on its assets. A choice you remove disappears from them.",
+    "for": "Which assets have it",
+    "forAll": "All of them",
+    "forSome": "Only some categories",
+    "nowhere": "No category",
+    "deleteText_one": "{{count}} asset has something in it. That is deleted too, and cannot be brought back.",
+    "deleteText_other": "{{count}} assets have something in it. That is deleted too, and cannot be brought back."
+  },
+  "templates": {
+    "title": "Templates",
+    "intro": "Fill in a new asset with what you enter every time, such as the category, unit and usual location.",
+    "add": "Add template",
+    "save": "Save as a template",
+    "empty": "No templates yet. You can also make one from an asset, with “Save as a template” in its menu.",
+    "name": "Name of the template",
+    "namePlaceholder": "AA batteries",
+    "use": "Start from a template",
+    "notFound": "This template no longer exists",
+    "deleteText": "Assets you made with it stay as they are."
+  },
   "files": {
     "photos": "Photos",
     "addPhotos": "Add photos",
@@ -575,6 +625,7 @@
       "basics": "The basics",
       "where": "Where it is",
       "details": "Details",
+      "own": "Your own fields",
       "ownership": "Who owns it",
       "money": "Money and warranty",
       "notes": "Description and notes",
@@ -690,6 +741,7 @@
     "categoriesIntro": "Kinds of things. A category can have subcategories.",
     "addCategory": "Add category",
     "edit": "Edit {{name}}",
+    "moveUp": "Move {{name}} up",
     "categoryParent": "Part of",
     "categoryTop": "Nothing, it is a main category",
     "deleteCategoryTitle": "Delete {{name}}?",
