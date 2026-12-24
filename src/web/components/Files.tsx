@@ -585,21 +585,30 @@ export function Thumb({ fileId, children }: { fileId: string | null; children: R
 /** A photo that was chosen but not sent yet. Not every browser can show every kind. */
 export function ChosenPhoto({ file, onRemove }: { file: File; onRemove: () => void }) {
   const { t } = useTranslation();
-  const [address, setAddress] = useState<string | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [shown, setShown] = useState(true);
   useEffect(() => {
-    const made = URL.createObjectURL(file);
-    setAddress(made);
-    return () => URL.revokeObjectURL(made);
+    let gone = false;
+    // Drawn small, because ten photos at full size are a lot for a phone to keep.
+    createImageBitmap(file, { resizeWidth: 256 }).then(
+      (picture) => {
+        if (!gone && canvas.current) {
+          canvas.current.width = picture.width;
+          canvas.current.height = picture.height;
+          canvas.current.getContext('2d')?.drawImage(picture, 0, 0);
+        }
+        picture.close();
+      },
+      () => !gone && setShown(false),
+    );
+    return () => {
+      gone = true;
+    };
   }, [file]);
   return (
     <li className="relative grid size-24 place-items-center overflow-hidden rounded-lg bg-sunken">
-      {address ? (
-        <img
-          src={address}
-          alt={file.name}
-          onError={() => setAddress(null)}
-          className="size-full object-cover"
-        />
+      {shown ? (
+        <canvas ref={canvas} role="img" aria-label={file.name} className="size-full object-cover" />
       ) : (
         <span className="p-2 text-center text-xs wrap-anywhere">{file.name}</span>
       )}

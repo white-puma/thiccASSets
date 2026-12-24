@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 import { checkPage, expect, householdPath, openMenu, send, setUp, test } from './fixtures.ts';
@@ -126,12 +127,19 @@ test('a new asset takes its photos along', async ({ page }) => {
   ]);
   await choose(page, 'Choose photos', await picture('three.jpg', '#3a6'));
   await page.getByRole('button', { name: 'Remove two.jpg' }).click();
-  await expect(page.getByRole('img', { name: 'three.jpg' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'three.jpg' })).toHaveJSProperty('width', 256);
+  await choose(page, 'Choose photos', {
+    name: 'IMG_4.HEIC',
+    mimeType: 'image/heic',
+    buffer: readFileSync('test/fixtures/photo.heic'),
+  });
+  // This browser cannot show that kind, so its name stands in until the server has converted it.
+  await expect(page.getByText('IMG_4.HEIC')).toBeVisible();
   await page.getByRole('button', { name: 'Choose photos' }).scrollIntoViewIfNeeded();
   await checkPage(page, 'asset-add-photos');
   await page.getByRole('button', { name: 'Add asset' }).click();
   await expect(page.getByRole('heading', { name: 'Ladder', level: 1 })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Open photo/ })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Open photo/ })).toHaveCount(3);
 });
 
 test('the storage page says what takes room', async ({ page }) => {

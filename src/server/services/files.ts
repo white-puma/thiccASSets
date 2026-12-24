@@ -86,6 +86,8 @@ function getFile(tx: Tx, assetId: string, fileId: string): Row {
 const notAPicture = () => new AppError('not_a_picture', 'This file is not a picture.');
 
 const folderOf = (config: Config, fileId: string) => join(config.paths.files, fileId);
+/** Written out, so that no part of a path is ever what somebody sent. */
+const PART: Record<FileSize, string> = { thumb: 'thumb', view: 'view', full: 'full' };
 const UPLOAD = '.upload-';
 
 /** Writes what arrives to the disk, and stops as soon as it is more than allowed. */
@@ -259,7 +261,7 @@ export async function openFile(
     .where(and(eq(assetFile.householdId, householdId), eq(assetFile.id, fileId)))
     .get();
   if (!row || (size !== 'full' && !row.isPicture)) throw notFound('That file');
-  const path = join(folderOf(config, row.id), size);
+  const path = join(folderOf(config, row.id), PART[size]);
   const found = await stat(path).catch(() => null);
   if (!found) throw notFound('That file');
   return {
