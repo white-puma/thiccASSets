@@ -69,7 +69,10 @@
     "no_space": "The server does not have enough free space for that.",
     "tag_taken": "Another asset already has this asset tag. It may be in the trash.",
     "inside_itself": "It cannot go inside itself, or inside something it holds.",
-    "last_status": "A household needs at least one status."
+    "last_status": "A household needs at least one status.",
+    "no_memory": "The server has too little memory to read this picture. Give it more, or save the photo as JPEG first.",
+    "not_a_picture": "This file is not a picture that can be shown. It may be damaged.",
+    "file_too_large": "This file is larger than the server allows. The person who runs the server can raise UPLOAD_MAX_MB."
   },
   "roles": {
     "household_admin": "Administrator",
@@ -305,6 +308,9 @@
       "asset_trashed": "put {{target}} in the trash",
       "asset_restored": "took {{target}} out of the trash",
       "asset_deleted": "deleted {{target}} for good",
+      "asset_file_added": "added a photo or document to {{target}}",
+      "asset_file_changed": "changed the name or kind of a file at {{target}}",
+      "asset_file_deleted": "deleted a photo or document from {{target}}",
       "backup_uploaded": "uploaded a backup"
     }
   },
@@ -314,6 +320,7 @@
     "users": "Accounts",
     "households": "Households",
     "backups": "Backups",
+    "storage": "Storage",
     "activity": "Activity",
     "version": "Version {{version}}",
     "apiDocs": "API documentation"
@@ -430,6 +437,65 @@
       "container": "Box or container",
       "vehicle": "Vehicle",
       "other": "Something else"
+    }
+  },
+  "storage": {
+    "intro": "How much room everything takes on this server.",
+    "free": "Free space",
+    "freeOf": "of {{total}} in all",
+    "database": "Database",
+    "databaseText": "Every record, without photos and documents",
+    "backups_one": "{{count}} backup",
+    "backups_other": "{{count}} backups",
+    "files_one": "{{count}} photo or document",
+    "files_other": "{{count}} photos and documents",
+    "low": "There may be too little free space for the next backup. Delete backups you no longer need, or make room on this server.",
+    "limit": "Each backup holds every photo and document again. Deleted ones leave the disk during the night. One file can be up to {{size}}, which the setting UPLOAD_MAX_MB changes."
+  },
+  "files": {
+    "photos": "Photos",
+    "addPhotos": "Add photos",
+    "choosePhotos": "Choose photos",
+    "takePhoto": "Take a photo",
+    "noPhotos": "No photos yet",
+    "openPhoto": "Open photo {{number}} of {{count}}",
+    "photoOf": "Photo {{number}} of {{count}}",
+    "previous": "Previous photo",
+    "next": "Next photo",
+    "makeMain": "Use as the main photo",
+    "isMain": "This is the main photo now",
+    "documents": "Documents",
+    "addDocument": "Add document",
+    "addDocumentText": "A receipt, a manual or any other file. A photo of a paper works too.",
+    "noDocuments": "No documents yet",
+    "choose": "Choose files",
+    "kind": "Kind",
+    "kinds": {
+      "photo": "Photo",
+      "receipt": "Receipt",
+      "warranty": "Warranty",
+      "manual": "Manual",
+      "service": "Service record",
+      "certificate": "Certificate",
+      "other": "Other document"
+    },
+    "name": "Name",
+    "edit": "Change name or kind",
+    "download": "Download",
+    "downloadOf": "Download {{name}}",
+    "actionsFor": "Actions for {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteText": "It does not go to the trash. Only a backup can bring it back.",
+    "deleted": "{{name}} was deleted",
+    "remove": "Remove {{name}}",
+    "adding": "Adding files",
+    "progress": "Adding {{number}} of {{count}}",
+    "failed_one": "{{name}} was not added. {{reason}}",
+    "failed_other": "{{count}} files were not added. {{name}}: {{reason}}",
+    "history": {
+      "added": "{{kind}} added: {{name}}",
+      "changed": "Name or kind of a file changed: {{name}}",
+      "deleted": "{{kind}} deleted: {{name}}"
     }
   },
   "assets": {

@@ -61,6 +61,15 @@ created="$(api "$url/api/v1/setup" -d '{
   "household": {"name": "Peach Street", "currency": "AUD", "timeZone": "Australia/Sydney",
     "dateFormat": "dd/MM/yyyy", "timeFormat": "12h", "measurementSystem": "metric"}}')"
 household="$(grep -o '"id":"[^"]*"' <<<"$created" | cut -d'"' -f4)"
+asset="$(api "$url/api/v1/households/$household/assets" -d '{"name": "Drill"}' | cut -d'"' -f4)"
+photo="$(curl -fsS -b "$jar" -H "Origin: $url" -H 'Content-Type: application/octet-stream' \
+  "$url/api/v1/households/$household/assets/$asset/files?kind=photo&name=IMG_1.HEIC" \
+  --data-binary "@$(dirname "$0")/../test/fixtures/photo.heic" | cut -d'"' -f4)"
+# An iPhone photo, turned into one that every browser can show.
+picture() {
+  api "$url/api/v1/households/$household/files/$photo/thumb" | head -c 12 | tail -c 4 | grep -q WEBP
+}
+picture || fail "the photo was not converted"
 docker exec "$name" thiccassets backup
 backup="$(docker exec "$name" thiccassets backups | awk 'NR == 1 { print $1 }')"
 docker exec "$name" thiccassets reset-link alex@example.com | grep -q /reset/ || fail "no reset link"
@@ -82,6 +91,7 @@ api "$url/api/v1/session" -d '{"email": "alex@example.com", "password": "correct
 people="$(api "$url/api/v1/households/$household/people")"
 grep -q Alex <<<"$people" || fail "the restored data is not there"
 grep -q "Added later" <<<"$people" && fail "the restore changed nothing"
+picture || fail "the photo is not there"
 
 step "a downloaded backup comes back in through the browser's way"
 token="$(api "$url/api/v1/admin/backups/$backup/download" -d '{"password": "correct horse battery"}' | cut -d'"' -f4)"

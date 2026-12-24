@@ -20,7 +20,10 @@ const STATUS: Record<ErrorCode, number> = {
   inside_itself: 409,
   last_status: 409,
   backup_invalid: 422,
+  not_a_picture: 422,
+  file_too_large: 413,
   no_space: 507,
+  no_memory: 507,
   rate_limited: 429,
   internal: 500,
 };

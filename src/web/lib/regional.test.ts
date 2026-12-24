@@ -18,10 +18,6 @@ test('times follow the household clock and time zone', () => {
 });
 
 test('file sizes are readable', () => {
-  expect([10, 2048, 5_400_000, 3 * 1024 ** 3].map(formatBytes)).toEqual([
-    '1 KB',
-    '2 KB',
-    '5.1 MB',
-    '3.0 GB',
-  ]);
+  const sizes = [0, 10, 2048, 5_400_000, 3 * 1024 ** 3, 2.5 * 1024 ** 4];
+  expect(sizes.map(formatBytes)).toEqual(['0 KB', '1 KB', '2 KB', '5.1 MB', '3 GB', '2.5 TB']);
 });

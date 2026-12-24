@@ -78,7 +78,8 @@ export function formatDateTime(iso: string, clock: Clock): string {
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes < 1024 ** 2) return `${Math.ceil(bytes / 1024)} KB`;
+  const [power, unit] =
+    bytes < 1024 ** 3 ? [2, 'MB'] : bytes < 1024 ** 4 ? [3, 'GB'] : ([4, 'TB'] as const);
+  return `${Number((bytes / 1024 ** power).toFixed(1))} ${unit}`;
 }

@@ -23,6 +23,7 @@ const envSchema = z.object({
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a 24-hour time such as 03:00')
     .default('03:00'),
+  UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(10_000).default(100),
   BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(7),
 });
 
@@ -36,6 +37,8 @@ export interface Config {
   timeZone: string;
   logLevel: string;
   secret: string;
+  /** The largest photo or document, in bytes. */
+  uploadLimit: number;
   backup: { enabled: boolean; time: string; keep: number };
   paths: {
     data: string;
@@ -111,6 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     timeZone: e.TZ,
     logLevel: e.LOG_LEVEL,
     secret: loadSecret(paths.secret),
+    uploadLimit: e.UPLOAD_MAX_MB * 1024 * 1024,
     backup: { enabled: e.BACKUP_ENABLED, time: e.BACKUP_TIME, keep: e.BACKUP_KEEP },
     paths,
   };

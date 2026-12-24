@@ -18,6 +18,7 @@ import {
 import { deleteExpiredAccess } from './services/accounts.ts';
 import { emptyOldTrash } from './services/assets.ts';
 import { recordAudit } from './services/audit.ts';
+import { removeLostFiles } from './services/files.ts';
 import { deleteExpiredInvitations } from './services/invitations.ts';
 import { addMissingLists } from './services/lists.ts';
 
@@ -124,10 +125,11 @@ export async function start(
       {
         key: 'cleanup',
         next: (now) => nextDailyRun('04:30', config.timeZone, now),
-        run: () => {
+        run: async () => {
           deleteExpiredAccess(db, new Date());
           deleteExpiredInvitations(db, new Date());
           emptyOldTrash(db, new Date());
+          await removeLostFiles({ config, db }, new Date());
         },
       },
     ],

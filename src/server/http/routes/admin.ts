@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { eq } from 'drizzle-orm';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -12,6 +13,7 @@ import {
   downloadBackupSchema,
   pageQuerySchema,
   resetLinkSchema,
+  storageSchema,
   updateAdminUserSchema,
 } from '../../../shared/schemas.ts';
 import {
@@ -26,6 +28,7 @@ import {
 import { createDownloadLinks } from '../../backup/downloads.ts';
 import { job } from '../../db/schema.ts';
 import { AppError } from '../../errors.ts';
+import { diskSpace, freeSpace } from '../../files/disk.ts';
 import { BACKUP_JOB } from '../../scheduler/scheduler.ts';
 import {
   createResetLink,
@@ -35,6 +38,7 @@ import {
   updateUser,
 } from '../../services/accounts.ts';
 import { listAudit, recordAudit } from '../../services/audit.ts';
+import { filesByHousehold } from '../../services/files.ts';
 import { currentSession } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import { type Api, idParam, noContent, STRICT_LIMIT, tokenParams } from './types.ts';
@@ -97,6 +101,43 @@ export function adminRoutes(api: Api, { auth, config, db, restart }: AppDeps): v
       schema: { tags, querystring: pageQuerySchema, response: { 200: auditPageSchema } },
     },
     (request) => listAudit(db, null, request.query),
+  );
+
+  api.get(
+    '/admin/storage',
+    {
+      config: access,
+      schema: {
+        tags,
+        summary: 'How much room everything takes, and how much is left',
+        response: { 200: storageSchema },
+      },
+    },
+    async () => {
+      const { data, database } = config.paths;
+      const [disk, backups] = await Promise.all([diskSpace(data), listBackups(config)]);
+      // Next to the database is what SQLite has not merged into it yet.
+      const sizes = await Promise.all(
+        [database, `${database}-wal`].map((path) =>
+          stat(path).then(
+            ({ size }) => size,
+            () => 0,
+          ),
+        ),
+      );
+      return {
+        freeBytes: disk.free,
+        totalBytes: disk.total,
+        databaseBytes: sizes.reduce((sum, size) => sum + size, 0),
+        households: filesByHousehold(db),
+        backups: {
+          count: backups.length,
+          sizeBytes: backups.reduce((sum, { sizeBytes }) => sum + sizeBytes, 0),
+          freeBytes: await freeSpace(config.paths.backups),
+        },
+        uploadLimit: config.uploadLimit,
+      };
+    },
   );
 
   // Backups

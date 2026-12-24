@@ -27,6 +27,7 @@ import {
 } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit, SYSTEM_ACTOR } from './audit.ts';
+import { filesOf, photosOf } from './files.ts';
 import { removeUnusedTags, setTags } from './lists.ts';
 import { assertLocation, insideOf, locationPath } from './locations.ts';
 
@@ -44,7 +45,7 @@ function stockOf(tx: Tx, assetId: string) {
 
 const toStock = ({ locationId, quantity, spot }: Stock): Stock => ({ locationId, quantity, spot });
 
-function toSummary(row: Row, places: Stock[]): AssetSummary {
+function toSummary(row: Row, places: Stock[], photoId: string | null): AssetSummary {
   return {
     id: row.id,
     number: row.number,
@@ -60,6 +61,7 @@ function toSummary(row: Row, places: Stock[]): AssetSummary {
     minQuantity: row.minQuantity,
     homeLocationId: row.homeLocationId,
     stock: places.map(toStock),
+    photoId,
     archived: row.archivedAt !== null,
     deletedAt: row.deletedAt?.toISOString() ?? null,
     version: row.version,
@@ -93,8 +95,10 @@ export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
     .orderBy(tag.name)
     .all();
   const others = db.select().from(coOwner).where(eq(coOwner.assetId, assetId)).all();
+  const files = filesOf(db, assetId);
+  const photo = files.find((file) => file.kind === 'photo');
   return {
-    ...toSummary(row, stockOf(db, assetId)),
+    ...toSummary(row, stockOf(db, assetId), photo?.id ?? null),
     description: row.description,
     condition: row.condition,
     manufacturer: row.manufacturer,
@@ -112,6 +116,7 @@ export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
     disposedOn: row.disposedOn,
     disposalValue: row.disposalValue,
     notes: row.notes,
+    files,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -251,8 +256,12 @@ export function listAssets(
     .orderBy(asc(stock.id))
     .all();
   for (const row of found) places.set(row.assetId, [...(places.get(row.assetId) ?? []), row]);
+  const photos = photosOf(
+    db,
+    rows.map((r) => r.id),
+  );
   return {
-    assets: rows.map((row) => toSummary(row, places.get(row.id) ?? [])),
+    assets: rows.map((row) => toSummary(row, places.get(row.id) ?? [], photos.get(row.id) ?? null)),
     total: db.select({ n: count() }).from(asset).where(where).get()?.n ?? 0,
   };
 }

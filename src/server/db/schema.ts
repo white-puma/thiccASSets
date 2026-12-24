@@ -14,6 +14,7 @@ import type { Role } from '../../shared/access.ts';
 import type {
   Condition,
   DateFormat,
+  FileKind,
   HouseholdSettings,
   LocationType,
   Theme,
@@ -421,6 +422,34 @@ export const tagging = sqliteTable(
       .references(() => tag.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.assetId, t.tagId] }), index('tagging_tag_idx').on(t.tagId)],
+);
+
+/** A photo or document of an asset. The files are in the folder `files/<id>`. */
+export const assetFile = sqliteTable(
+  'asset_file',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => asset.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<FileKind>().notNull(),
+    name: text('name').notNull(),
+    /** Worked out from the content, never from the name. */
+    mediaType: text('media_type').notNull(),
+    /** Everything it takes up on the disk, with its smaller pictures. */
+    sizeBytes: integer('size_bytes').notNull(),
+    isPicture: integer('is_picture', { mode: 'boolean' }).notNull(),
+    /** Photos are shown from low to high. The first one stands for the asset. */
+    position: integer('position').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('asset_file_asset_idx').on(t.assetId, t.kind, t.position),
+    index('asset_file_household_idx').on(t.householdId),
+  ],
 );
 
 /** Recurring background work. The next run time lives here, so a restart loses nothing. */

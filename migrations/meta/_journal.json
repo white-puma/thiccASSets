@@ -15,6 +15,13 @@
       "when": 1798069696502,
       "tag": "0001_assets_and_locations",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798071506212,
+      "tag": "0002_photos_and_documents",
+      "breakpoints": true
     }
   ]
 }

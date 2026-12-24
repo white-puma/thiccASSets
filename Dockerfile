@@ -12,8 +12,13 @@ RUN npm run build
 FROM node:26-slim AS packages
 WORKDIR /app
 COPY package.json package-lock.json ./
-# Some packages list build tools as optional companions. The server uses none of them.
-RUN npm ci --omit=dev --omit=optional --omit=peer --no-audit --no-fund \
+# Some packages list build tools as optional companions. The server uses none of them, except for
+# the part of sharp that is made for this processor.
+RUN npm ci --omit=dev --omit=peer --no-audit --no-fund \
+  && mv node_modules/@img /tmp/img \
+  && npm ci --omit=dev --omit=optional --omit=peer --no-audit --no-fund \
+  && rm -rf node_modules/@img && mv /tmp/img node_modules/@img \
+  && cd node_modules/libheif-js && rm -rf libheif libheif-wasm/libheif.* libheif-wasm/*.mjs && cd ../.. \
   && cd node_modules/better-sqlite3 && rm -rf deps src prebuilds/darwin-* prebuilds/win32-* prebuilds/linuxmusl-*
 
 FROM node:26-slim

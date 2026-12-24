@@ -10,7 +10,6 @@ import {
   rename,
   rm,
   stat,
-  statfs,
   symlink,
   writeFile,
 } from 'node:fs/promises';
@@ -24,6 +23,7 @@ import { BACKUP_KINDS, type Backup, type BackupKind } from '../../shared/schemas
 import type { Config } from '../config.ts';
 import { loadMigrations, pendingMigrations } from '../db/migrate.ts';
 import { AppError } from '../errors.ts';
+import { freeSpace, holdingFiles, isDiskFull, noSpace } from '../files/disk.ts';
 
 /*
  * A backup is one .tar.gz file holding:
@@ -102,11 +102,20 @@ export async function findBackup(config: Config, name: string): Promise<Backup> 
   return backup;
 }
 
-export async function createBackup(
+export function createBackup(
   config: Config,
   sqlite: Database.Database,
   kind: BackupKind,
   /** A backup that is about to be restored, and so must not be cleaned up now. */
+  keep?: string,
+): Promise<Backup> {
+  return holdingFiles(() => makeBackup(config, sqlite, kind, keep));
+}
+
+async function makeBackup(
+  config: Config,
+  sqlite: Database.Database,
+  kind: BackupKind,
   keep?: string,
 ): Promise<Backup> {
   const { backups, files, secret } = config.paths;
@@ -168,10 +177,6 @@ export async function openBackup(config: Config, name: string) {
 
 const invalid = (message: string, cause?: unknown) =>
   Object.assign(new AppError('backup_invalid', message), { cause });
-const noSpace = (cause?: unknown) =>
-  Object.assign(new AppError('no_space', 'The server has too little free space.'), { cause });
-const isDiskFull = (error: unknown) =>
-  ['ENOSPC', 'EDQUOT'].includes((error as NodeJS.ErrnoException).code ?? '');
 
 /** Unpacks a backup into `into` and proves it can be used, without touching live data. */
 async function unpack(config: Config, file: string, into: string): Promise<Manifest> {
@@ -220,12 +225,6 @@ async function unpack(config: Config, file: string, into: string): Promise<Manif
   return manifest;
 }
 
-/** Room for new backups, in bytes. */
-export async function freeSpace(config: Config): Promise<number> {
-  const { bavail, bsize } = await statfs(config.paths.backups);
-  return bavail * bsize;
-}
-
 /**
  * Takes in a backup file from another device. It joins the list only once it has proved to be
  * complete. What it is called does not matter: its own manifest says when it was made.
@@ -236,7 +235,7 @@ export async function receiveBackup(
   expectedBytes: number,
 ): Promise<Backup> {
   const { backups, data } = config.paths;
-  if (expectedBytes > (await freeSpace(config))) throw noSpace();
+  if (expectedBytes > (await freeSpace(backups))) throw noSpace();
   const work = await mkdtemp(join(backups, '.tmp-'));
   const check = await mkdtemp(join(data, '.check-'));
   try {

@@ -23,6 +23,7 @@ import { isNearestProxy } from './proxy.ts';
 import { accountRoutes } from './routes/account.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { assetRoutes } from './routes/assets.ts';
+import { fileRoutes } from './routes/files.ts';
 import { householdRoutes } from './routes/households.ts';
 import { locationRoutes } from './routes/locations.ts';
 import { publicRoutes } from './routes/public.ts';
@@ -150,7 +151,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
   await app.register(
     async (api) => {
       api.addHook('onSend', async (_request, reply) => {
-        reply.header('cache-control', 'no-store');
+        if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
       });
       const typed = api.withTypeProvider<ZodTypeProvider>();
       publicRoutes(typed, deps);
@@ -158,6 +159,7 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       householdRoutes(typed, deps);
       locationRoutes(typed, deps);
       assetRoutes(typed, deps);
+      fileRoutes(typed, deps);
       adminRoutes(typed, deps);
     },
     { prefix: '/api/v1' },

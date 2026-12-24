@@ -252,6 +252,39 @@ export type AssetStatus = z.infer<typeof assetStatusSchema>;
 export const tagSchema = z.object({ id, name: z.string(), assetCount: z.number().int() });
 export type Tag = z.infer<typeof tagSchema>;
 
+// Photos and documents --------------------------------------------------------
+
+/** A photo is shown as a picture. The others are papers, which can be photographed as well. */
+export const FILE_KINDS = [
+  'photo',
+  'receipt',
+  'warranty',
+  'manual',
+  'service',
+  'certificate',
+  'other',
+] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+
+const fileName = z.string().trim().min(1).max(200);
+export const uploadQuerySchema = z.object({ kind: z.enum(FILE_KINDS), name: fileName });
+export const updateFileSchema = z.object({ kind: z.enum(FILE_KINDS), name: fileName });
+export const assetFileSchema = z.object({
+  id,
+  kind: z.enum(FILE_KINDS),
+  name: z.string(),
+  mediaType: z.string(),
+  sizeBytes: z.number().int(),
+  /** Whether there are smaller pictures of it to show. */
+  isPicture: z.boolean(),
+  createdAt: isoDate,
+});
+export type AssetFile = z.infer<typeof assetFileSchema>;
+
+/** A small square for lists, one that fills a screen, or the whole file. */
+export const FILE_SIZES = ['thumb', 'view', 'full'] as const;
+export type FileSize = (typeof FILE_SIZES)[number];
+
 // Assets ---------------------------------------------------------------------
 
 export const CONDITIONS = ['new', 'good', 'fair', 'poor', 'broken'] as const;
@@ -337,6 +370,8 @@ export const assetSummarySchema = z.object({
   minQuantity: z.number().int().nullable(),
   homeLocationId: id.nullable(),
   stock: z.array(stockSchema),
+  /** The photo that stands for the asset in lists. */
+  photoId: id.nullable(),
   archived: z.boolean(),
   deletedAt: isoDate.nullable(),
   version: z.number().int(),
@@ -361,6 +396,8 @@ export const assetSchema = assetSummarySchema.extend({
   disposedOn: z.string().nullable(),
   disposalValue: z.number().int().nullable(),
   notes: z.string(),
+  /** Photos first, in the order they are shown. */
+  files: z.array(assetFileSchema),
   createdAt: isoDate,
   updatedAt: isoDate,
 });
@@ -494,6 +531,24 @@ export const backupStatusSchema = z.object({
   }),
 });
 
+export const storageSchema = z.object({
+  /** The disk that holds the data. */
+  freeBytes: z.number().int(),
+  totalBytes: z.number().int(),
+  databaseBytes: z.number().int(),
+  households: z.array(
+    z.object({ id, name: z.string(), files: z.number().int(), sizeBytes: z.number().int() }),
+  ),
+  /** The backups can be on another disk. */
+  backups: z.object({
+    count: z.number().int(),
+    sizeBytes: z.number().int(),
+    freeBytes: z.number().int(),
+  }),
+  /** The largest photo or document that can be added. */
+  uploadLimit: z.number().int(),
+});
+
 // Errors ---------------------------------------------------------------------
 
 export const ERROR_CODES = [
@@ -515,9 +570,12 @@ export const ERROR_CODES = [
   'has_account',
   'backup_invalid',
   'no_space',
+  'no_memory',
   'tag_taken',
   'inside_itself',
   'last_status',
+  'not_a_picture',
+  'file_too_large',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
