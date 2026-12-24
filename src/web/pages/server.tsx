@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet } from '@tanstack/react-router';
 import { EllipsisVertical, Plus } from 'lucide-react';
-import { DropdownMenu } from 'radix-ui';
-import { useState } from 'react';
+import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { z } from 'zod';
 import {
@@ -25,9 +24,11 @@ import {
   Dialog,
   LoadFailed,
   Loading,
+  Menu,
   Notice,
   Panel,
   PasswordField,
+  TextField,
   useToast,
 } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
@@ -141,31 +142,13 @@ export function UsersPage() {
                 {user.email} · {t('adminUsers.households', { count: user.householdCount })}
               </p>
             </div>
-            <DropdownMenu.Root modal={false}>
-              <DropdownMenu.Trigger
-                aria-label={t('adminUsers.actionsFor', { name: user.name })}
-                className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-sunken"
-              >
-                <EllipsisVertical aria-hidden className="size-5" />
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  align="end"
-                  sideOffset={4}
-                  className="z-40 min-w-60 rounded-xl border border-line bg-panel p-1 shadow-xl"
-                >
-                  {actionsFor(user).map(({ label, run }) => (
-                    <DropdownMenu.Item
-                      key={label}
-                      onSelect={() => void run()}
-                      className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 outline-none data-highlighted:bg-brand-soft data-highlighted:text-brand-ink"
-                    >
-                      {label}
-                    </DropdownMenu.Item>
-                  ))}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+            <Menu
+              items={actionsFor(user)}
+              label={t('adminUsers.actionsFor', { name: user.name })}
+              className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-sunken"
+            >
+              <EllipsisVertical aria-hidden className="size-5" />
+            </Menu>
           </li>
         ))}
       </ul>
@@ -289,6 +272,69 @@ function DownloadBackup({ backup, onDone }: { backup: Backup; onDone: () => void
   );
 }
 
+function UploadBackup({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const id = useId();
+  const [file, setFile] = useState<File | null>(null);
+  const [sent, setSent] = useState<number | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Closing the dialog stops the upload.
+  const stop = useRef<AbortController>(null);
+  useEffect(() => () => stop.current?.abort(), []);
+
+  async function submit(event: SyntheticEvent) {
+    event.preventDefault();
+    if (!file) return;
+    const sending = new AbortController();
+    stop.current = sending;
+    setFailure(null);
+    setSent(0);
+    try {
+      await api.upload<Backup>('/admin/backups/upload', file, 'application/gzip', {
+        onProgress: setSent,
+        signal: sending.signal,
+      });
+      await refresh(['admin', 'backups']);
+      toast(t('backups.uploaded'));
+      onDone();
+    } catch (error) {
+      if (sending.signal.aborted) return;
+      setFailure(errorText(error));
+      setSent(null);
+    }
+  }
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-4">
+      {failure && <Notice tone="danger">{failure}</Notice>}
+      <TextField
+        id={id}
+        type="file"
+        accept=".gz,.tgz,application/gzip"
+        label={t('backups.uploadFile')}
+        disabled={sent !== null}
+        onChange={(event) => {
+          setFile(event.target.files?.[0] ?? null);
+          setFailure(null);
+        }}
+      />
+      {sent !== null && (
+        <div className="grid gap-1.5">
+          <progress value={sent} aria-label={t('backups.upload')} className="w-full accent-brand" />
+          <p role="status" className="text-muted">
+            {sent < 1
+              ? t('backups.uploadProgress', { percent: Math.floor(sent * 100) })
+              : t('backups.uploadChecking')}
+          </p>
+        </div>
+      )}
+      <Button type="submit" busy={sent !== null} disabled={!file} className="justify-self-end">
+        {t('backups.upload')}
+      </Button>
+    </form>
+  );
+}
+
 export function BackupsPage() {
   const { t } = useTranslation();
   const clock = useClock();
@@ -299,6 +345,7 @@ export function BackupsPage() {
   const [restoring, setRestoring] = useState<'no' | 'yes' | 'slow'>('no');
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [downloading, setDownloading] = useState<Backup | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const create = async () => {
     setCreating(true);
@@ -355,9 +402,14 @@ export function BackupsPage() {
       title={t('admin.backups')}
       intro={t('backups.intro')}
       action={
-        <Button busy={creating} onClick={create}>
-          {t('backups.create')}
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button look="secondary" onClick={() => setUploading(true)}>
+            {t('backups.upload')}
+          </Button>
+          <Button busy={creating} onClick={create}>
+            {t('backups.create')}
+          </Button>
+        </div>
       }
     >
       <div className="grid gap-4">
@@ -418,6 +470,14 @@ export function BackupsPage() {
         text={t('backups.downloadText')}
       >
         {downloading && <DownloadBackup backup={downloading} onDone={() => setDownloading(null)} />}
+      </Dialog>
+      <Dialog
+        open={uploading}
+        onClose={() => setUploading(false)}
+        title={t('backups.uploadTitle')}
+        text={t('backups.uploadText')}
+      >
+        <UploadBackup onDone={() => setUploading(false)} />
       </Dialog>
     </Panel>
   );

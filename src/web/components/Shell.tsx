@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
-import { House, LogOut, Server, Settings, Users } from 'lucide-react';
+import { Ellipsis, House, LogOut, MapPin, Package, Server, Settings, Users } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Capability, type Role, roleCan } from '../../shared/access.ts';
@@ -8,7 +8,7 @@ import { api } from '../lib/api.ts';
 import { errorText } from '../lib/form.ts';
 import { queryClient, useMe } from '../lib/queries.ts';
 import { applyTheme } from '../lib/theme.ts';
-import { useToast } from './ui.tsx';
+import { cx, Menu, useToast } from './ui.tsx';
 
 interface Current {
   household: Household;
@@ -119,6 +119,9 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+const NAV_ITEM =
+  'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-sm font-semibold text-muted hover:bg-sunken aria-[current=page]:text-brand-ink lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-base lg:aria-[current=page]:bg-brand-soft';
+
 function Frame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const me = useMe();
@@ -126,8 +129,19 @@ function Frame({ children }: { children: ReactNode }) {
   const signOut = useSignOut();
   useEffect(() => applyTheme(me.theme), [me.theme]);
 
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // A phone has room for the pages people open all day. The rest is behind "More".
   const items = [
     { to: '/', label: t('nav.home'), icon: House },
+    ...(current?.can('assets.read')
+      ? [
+          { to: '/assets', label: t('nav.assets'), icon: Package },
+          { to: '/locations', label: t('nav.locations'), icon: MapPin },
+        ]
+      : []),
+  ];
+  const others = [
     ...(current?.can('people.read')
       ? [{ to: '/people', label: t('nav.people'), icon: Users }]
       : []),
@@ -170,18 +184,27 @@ function Frame({ children }: { children: ReactNode }) {
         </div>
         <nav aria-label={t('nav.main')} className="lg:flex-1">
           <ul className="flex lg:grid lg:gap-1">
-            {items.map(({ to, label, icon: Icon }) => (
-              <li key={to} className="flex-1">
-                <Link
-                  to={to}
-                  activeOptions={{ exact: to === '/' }}
-                  className="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-sm font-semibold text-muted hover:bg-sunken aria-[current=page]:text-brand-ink lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-base lg:aria-[current=page]:bg-brand-soft"
-                >
+            {[...items, ...others].map(({ to, label, icon: Icon }, index) => (
+              <li key={to} className={cx('flex-1', index >= items.length && 'hidden lg:block')}>
+                <Link to={to} activeOptions={{ exact: to === '/' }} className={NAV_ITEM}>
                   <Icon aria-hidden className="size-5" />
                   {label}
                 </Link>
               </li>
             ))}
+            <li className="flex-1 lg:hidden">
+              <Menu
+                items={others.map(({ to, label }) => ({ label, run: () => navigate({ to }) }))}
+                className={cx(
+                  NAV_ITEM,
+                  'w-full cursor-pointer',
+                  others.some(({ to }) => pathname.startsWith(to)) && 'text-brand-ink',
+                )}
+              >
+                <Ellipsis aria-hidden className="size-5" />
+                {t('nav.more')}
+              </Menu>
+            </li>
           </ul>
         </nav>
         <div className="hidden border-t border-line pt-4 lg:grid lg:gap-1">

@@ -2,15 +2,22 @@ import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import type { z } from 'zod';
 import type {
   AdminUser,
+  Asset,
+  AssetQuery,
+  AssetStatus,
   adminHouseholdSchema,
+  assetPageSchema,
   auditPageSchema,
   backupStatusSchema,
+  Category,
   Invitation,
+  Location,
   Me,
   Member,
   Person,
   SessionInfo,
   statusSchema,
+  Tag,
 } from '../../shared/schemas.ts';
 import { ApiError, api } from './api.ts';
 
@@ -27,10 +34,20 @@ export const queryClient = new QueryClient({
 export type Status = z.infer<typeof statusSchema>;
 export type AuditPage = z.infer<typeof auditPageSchema>;
 export type BackupStatus = z.infer<typeof backupStatusSchema>;
+export type AssetPage = z.infer<typeof assetPageSchema>;
+export type AssetFilters = Partial<Omit<AssetQuery, 'offset' | 'limit'>>;
 export type AdminHousehold = z.infer<typeof adminHouseholdSchema>;
 
 const get = <T>(key: readonly unknown[], path: string) =>
   queryOptions({ queryKey: key, queryFn: () => api.get<T>(path) });
+
+export const ASSETS_PER_PAGE = 50;
+export function assetsPath(id: string, filters: AssetFilters, offset = 0, limit = ASSETS_PER_PAGE) {
+  const set = Object.entries({ ...filters, offset, limit }).filter(
+    ([, value]) => value !== undefined && value !== '',
+  );
+  return `/households/${id}/assets?${new URLSearchParams(set.map(([k, v]) => [k, String(v)]))}`;
+}
 
 export const queries = {
   status: get<Status>(['status'], '/status'),
@@ -48,6 +65,17 @@ export const queries = {
   invitations: (id: string) =>
     get<Invitation[]>(['household', id, 'invitations'], `/households/${id}/invitations`),
   people: (id: string) => get<Person[]>(['household', id, 'people'], `/households/${id}/people`),
+  locations: (id: string) =>
+    get<Location[]>(['household', id, 'locations'], `/households/${id}/locations`),
+  categories: (id: string) =>
+    get<Category[]>(['household', id, 'categories'], `/households/${id}/categories`),
+  statuses: (id: string) =>
+    get<AssetStatus[]>(['household', id, 'statuses'], `/households/${id}/statuses`),
+  tags: (id: string) => get<Tag[]>(['household', id, 'tags'], `/households/${id}/tags`),
+  newestAssets: (id: string) =>
+    get<AssetPage>(['household', id, 'assets', 'newest'], assetsPath(id, { sort: 'newest' }, 0, 5)),
+  asset: (id: string, assetId: string) =>
+    get<Asset>(['household', id, 'asset', assetId], `/households/${id}/assets/${assetId}`),
   adminUsers: get<AdminUser[]>(['admin', 'users'], '/admin/users'),
   adminHouseholds: get<AdminHousehold[]>(['admin', 'households'], '/admin/households'),
   backups: get<BackupStatus>(['admin', 'backups'], '/admin/backups'),

@@ -1,5 +1,5 @@
-import { Check, Copy, Eye, EyeOff, LoaderCircle, X } from 'lucide-react';
-import { AlertDialog, Dialog as RadixDialog } from 'radix-ui';
+import { Check, ChevronRight, Copy, Eye, EyeOff, LoaderCircle, X } from 'lucide-react';
+import { AlertDialog, DropdownMenu, Dialog as RadixDialog } from 'radix-ui';
 import {
   type ComponentProps,
   createContext,
@@ -13,7 +13,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../lib/form.ts';
 
-const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
+export const cx = (...parts: (string | false | null | undefined)[]) =>
+  parts.filter(Boolean).join(' ');
 
 // Buttons ---------------------------------------------------------------------
 
@@ -70,7 +71,7 @@ const CONTROL =
 const describedBy = ({ id, help, error }: Pick<FieldProps, 'id' | 'help' | 'error'>) =>
   cx(help != null && `${id}-help`, error && `${id}-error`) || undefined;
 
-function Field({ id, label, help, error, children }: FieldProps & { children: ReactNode }) {
+export function Field({ id, label, help, error, children }: FieldProps & { children: ReactNode }) {
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className="font-semibold">
@@ -187,6 +188,106 @@ export function SelectField({
   );
 }
 
+/** A box to tick, with its words beside it. Anywhere on the row can be tapped. */
+export function CheckField({
+  label,
+  help,
+  checked,
+  onChange,
+  ...props
+}: {
+  label: ReactNode;
+  help?: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+} & Omit<ComponentProps<'input'>, 'type' | 'onChange'>) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+      <input
+        type="checkbox"
+        {...props}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 size-5 shrink-0 cursor-pointer accent-brand"
+      />
+      <span className="grid gap-0.5">
+        <span className="font-semibold">{label}</span>
+        {help && <span className="text-sm text-muted">{help}</span>}
+      </span>
+    </label>
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  run: () => unknown;
+}
+
+/** A button that opens a short list of actions. */
+export function Menu({
+  items,
+  label,
+  className,
+  children,
+}: {
+  items: MenuItem[];
+  /** Needed when the button shows only an icon. */
+  label?: string;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger aria-label={label} className={className}>
+        {children}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={4}
+          className="z-40 min-w-60 rounded-xl border border-line bg-panel p-1 shadow-xl"
+        >
+          {items.map((item) => (
+            <DropdownMenu.Item
+              key={item.label}
+              onSelect={() => void item.run()}
+              className="flex min-h-11 cursor-pointer items-center rounded-lg px-3 outline-none data-highlighted:bg-brand-soft data-highlighted:text-brand-ink"
+            >
+              {item.label}
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+}
+
+/** A panel that can be folded away, for details most people skip. */
+export function Section({
+  title,
+  open,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  children: ReactNode;
+}) {
+  // Only how it starts: afterwards the browser keeps track of it.
+  const [initial] = useState(open);
+  return (
+    <details open={initial} className="group rounded-2xl border border-line bg-panel">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 rounded-2xl px-5 sm:px-6 [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          aria-hidden
+          className="size-5 text-muted transition-transform group-open:rotate-90"
+        />
+        <h2 className="text-lg font-bold">{title}</h2>
+      </summary>
+      <div className="grid gap-4 px-5 pb-5 sm:px-6 sm:pb-6">{children}</div>
+    </details>
+  );
+}
+
 // Messages and layout ---------------------------------------------------------
 
 export function Notice({
@@ -235,7 +336,13 @@ export function Panel({
   );
 }
 
-export function Badge({ children, tone }: { children: ReactNode; tone?: 'good' | 'danger' }) {
+export function Badge({
+  children,
+  tone,
+}: {
+  children: ReactNode;
+  tone?: 'good' | 'danger' | undefined;
+}) {
   const look =
     tone === 'good'
       ? 'bg-good-soft text-good'
@@ -273,7 +380,8 @@ export function LoadFailed({ error, retry }: { error: unknown; retry: () => void
 
 // Dialogs ---------------------------------------------------------------------
 
-const OVERLAY = 'fixed inset-0 z-40 bg-black/50';
+// As high as the sheets, so that a dialog on top of another one also dims that one.
+const OVERLAY = 'fixed inset-0 z-50 bg-black/50';
 const SHEET =
   'fixed z-50 grid max-h-[90dvh] gap-4 overflow-y-auto bg-panel p-5 shadow-xl inset-x-0 bottom-0 rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(32rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6';
 

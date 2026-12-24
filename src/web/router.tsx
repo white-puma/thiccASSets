@@ -2,12 +2,18 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  Navigate,
   Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { Shell } from './components/Shell.tsx';
+import { z } from 'zod';
+import { CatalogProvider } from './components/Catalog.tsx';
+import { Shell, useHouseholdState } from './components/Shell.tsx';
 import { Loading } from './components/ui.tsx';
 import { queries, queryClient } from './lib/queries.ts';
+import { AssetPage } from './pages/asset.tsx';
+import { EditAssetPage, NewAssetPage } from './pages/asset-form.tsx';
+import { AssetsPage, assetSearchSchema } from './pages/assets.tsx';
 import {
   CrashPage,
   InvitePage,
@@ -17,6 +23,8 @@ import {
   SignInPage,
 } from './pages/entry.tsx';
 import { HomePage } from './pages/home.tsx';
+import { ListsPage } from './pages/lists.tsx';
+import { LocationPage, LocationsPage } from './pages/locations.tsx';
 import { PeoplePage } from './pages/people.tsx';
 import {
   BackupsPage,
@@ -92,6 +100,60 @@ const people = createRoute({
   beforeLoad: needsHousehold,
 });
 
+/** Everything about assets and locations shares one copy of the names they refer to. */
+const catalog = createRoute({
+  getParentRoute: () => inside,
+  id: 'catalog',
+  component: CatalogLayout,
+  beforeLoad: needsHousehold,
+});
+const assets = createRoute({
+  getParentRoute: () => catalog,
+  path: '/assets',
+  component: AssetsPage,
+  validateSearch: assetSearchSchema,
+});
+const newAsset = createRoute({
+  getParentRoute: () => catalog,
+  path: '/assets/new',
+  component: NewAssetPage,
+  validateSearch: z.object({
+    copy: z.string().optional().catch(undefined),
+    locationId: z.string().optional().catch(undefined),
+  }),
+});
+const asset = createRoute({
+  getParentRoute: () => catalog,
+  path: '/assets/$assetId',
+  component: AssetPage,
+});
+const editAsset = createRoute({
+  getParentRoute: () => catalog,
+  path: '/assets/$assetId/edit',
+  component: EditAssetPage,
+});
+const locations = createRoute({
+  getParentRoute: () => catalog,
+  path: '/locations',
+  component: LocationsPage,
+});
+const location = createRoute({
+  getParentRoute: () => catalog,
+  path: '/locations/$locationId',
+  component: LocationPage,
+});
+
+function CatalogLayout() {
+  const { current } = useHouseholdState();
+  // Guests see what is shared with them on the home page.
+  if (!current?.can('assets.read')) return <Navigate to="/" />;
+  return (
+    <CatalogProvider>
+      <Outlet />
+    </CatalogProvider>
+  );
+}
+
 const settings = createRoute({
   getParentRoute: () => inside,
   path: '/settings',
@@ -103,6 +165,12 @@ const settingsPages = [
     getParentRoute: () => settings,
     path: '/household',
     component: HouseholdPage,
+    beforeLoad: needsHousehold,
+  }),
+  createRoute({
+    getParentRoute: () => settings,
+    path: '/lists',
+    component: ListsPage,
     beforeLoad: needsHousehold,
   }),
   createRoute({
@@ -151,6 +219,7 @@ export const router = createRouter({
     inside.addChildren([
       home,
       people,
+      catalog.addChildren([assets, newAsset, asset, editAsset, locations, location]),
       settings.addChildren(settingsPages),
       server.addChildren(serverPages),
     ]),

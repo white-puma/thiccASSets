@@ -1,0 +1,295 @@
+import { useQuery } from '@tanstack/react-query';
+import { getRouteApi, Link } from '@tanstack/react-router';
+import { Plus, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { z } from 'zod';
+import { ASSET_SORTS, ASSET_VIEWS, NONE } from '../../shared/schemas.ts';
+import { AssetList } from '../components/AssetList.tsx';
+import { CategorySelect, PersonSelect, StatusSelect } from '../components/choices.tsx';
+import { LocationPicker } from '../components/LocationPicker.tsx';
+import { SearchField } from '../components/SearchField.tsx';
+import { PageTitle, useHousehold } from '../components/Shell.tsx';
+import {
+  Button,
+  buttonClass,
+  CheckField,
+  type Confirmation,
+  ConfirmDialog,
+  Panel,
+  SelectField,
+  useToast,
+} from '../components/ui.tsx';
+import { api } from '../lib/api.ts';
+import { queries, refresh } from '../lib/queries.ts';
+
+/** The filters live in the address, so going back or sending a link keeps them. */
+export const assetSearchSchema = z.object({
+  // A search for "42" arrives here as a number.
+  q: z.coerce.string().max(200).optional().catch(undefined),
+  view: z.enum(ASSET_VIEWS).optional().catch(undefined),
+  locationId: z.string().optional().catch(undefined),
+  inside: z.boolean().optional().catch(undefined),
+  categoryId: z.string().optional().catch(undefined),
+  statusId: z.string().optional().catch(undefined),
+  ownerId: z.string().optional().catch(undefined),
+  tag: z.coerce.string().optional().catch(undefined),
+  low: z.boolean().optional().catch(undefined),
+  sort: z.enum(ASSET_SORTS).optional().catch(undefined),
+});
+type Filters = z.infer<typeof assetSearchSchema>;
+
+const route = getRouteApi('/inside/catalog/assets');
+
+export function AssetsPage() {
+  const { t } = useTranslation();
+  const { can } = useHousehold();
+  const filters = route.useSearch();
+  const navigate = route.useNavigate();
+  const change = (next: Partial<Filters>) =>
+    navigate({ search: (old) => ({ ...old, ...next }), replace: true });
+  const { q, sort, view, ...narrowing } = filters;
+  const count = Object.entries(narrowing).filter(
+    ([key, value]) => value !== undefined && key !== 'inside',
+  ).length;
+  const filtered = Boolean(q) || count > 0;
+  const [open, setOpen] = useState(count > 0);
+  const inTrash = view === 'trash';
+
+  return (
+    <>
+      <PageTitle title={t('assets.title')}>
+        {can('assets.write') && (
+          <Link to="/assets/new" className={buttonClass()}>
+            <Plus aria-hidden className="size-5" />
+            {t('assets.add')}
+          </Link>
+        )}
+      </PageTitle>
+      <div className="grid gap-4">
+        <div className="flex flex-wrap gap-3">
+          <SearchBox value={q ?? ''} onChange={(text) => change({ q: text || undefined })} />
+          <Button look="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <SlidersHorizontal aria-hidden className="size-4" />
+            {count > 0 ? t('assets.filtersOn', { count }) : t('assets.filters')}
+          </Button>
+        </div>
+        {open && <FilterPanel filters={filters} change={change} active={count > 0} />}
+        <Panel>
+          <AssetList
+            key={view}
+            filters={filters}
+            action={inTrash && can('trash.empty') && <EmptyTrash />}
+            empty={
+              <div className="grid justify-items-start gap-1">
+                <h2 className="text-lg font-bold">
+                  {inTrash && !filtered
+                    ? t('assets.emptyTrash')
+                    : filtered || (view && view !== 'current')
+                      ? t('assets.noMatch')
+                      : t('assets.empty')}
+                </h2>
+                {!inTrash && (
+                  <p className="text-muted">
+                    {filtered ? t('assets.noMatchText') : !view && t('assets.emptyText')}
+                  </p>
+                )}
+              </div>
+            }
+          />
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+/** Searches while somebody types, but not for every letter. */
+function SearchBox({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const [text, setText] = useState(value);
+  const waiting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const sent = useRef(value);
+  // The address can change without this box, for example with the back button.
+  useEffect(() => {
+    if (value !== sent.current) setText(value);
+    sent.current = value;
+  }, [value]);
+  useEffect(() => () => clearTimeout(waiting.current), []);
+  const send = (next: string) => {
+    clearTimeout(waiting.current);
+    sent.current = next;
+    onChange(next);
+  };
+  return (
+    <SearchField
+      value={text}
+      onSubmit={() => send(text)}
+      onChange={(next) => {
+        setText(next);
+        clearTimeout(waiting.current);
+        waiting.current = setTimeout(() => send(next), 250);
+      }}
+    />
+  );
+}
+
+function FilterPanel({
+  filters,
+  change,
+  active,
+}: {
+  filters: Filters;
+  change: (next: Partial<Filters>) => void;
+  active: boolean;
+}) {
+  const { t } = useTranslation();
+  const { household } = useHousehold();
+  const tags = useQuery(queries.tags(household.id));
+  const none = <option value={NONE}>{t('app.none')}</option>;
+  const location = filters.locationId;
+  return (
+    <Panel>
+      <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid">
+          <LocationPicker
+            id="filter-location"
+            label={t('assets.fields.location')}
+            none={t('app.any')}
+            value={location && location !== NONE ? location : null}
+            onChange={(id) => change({ locationId: id ?? undefined, inside: undefined })}
+          />
+          {location && location !== NONE ? (
+            <CheckField
+              label={t('assets.inside')}
+              checked={filters.inside !== false}
+              onChange={(inside) => change({ inside: inside ? undefined : false })}
+            />
+          ) : (
+            <CheckField
+              label={t('locations.none')}
+              checked={location === NONE}
+              onChange={(on) => change({ locationId: on ? NONE : undefined })}
+            />
+          )}
+        </div>
+        <CategorySelect
+          id="filter-category"
+          none={t('app.any')}
+          extra={none}
+          value={filters.categoryId ?? null}
+          onChange={(id) => change({ categoryId: id ?? undefined })}
+        />
+        <StatusSelect
+          id="filter-status"
+          none={t('app.any')}
+          value={filters.statusId ?? null}
+          onChange={(id) => change({ statusId: id ?? undefined })}
+        />
+        <PersonSelect
+          id="filter-owner"
+          label={t('assets.fields.ownerId')}
+          none={t('app.any')}
+          extra={none}
+          value={filters.ownerId ?? null}
+          onChange={(id) => change({ ownerId: id ?? undefined })}
+        />
+        <SelectField
+          id="filter-tag"
+          label={t('assets.fields.tags')}
+          value={filters.tag ?? ''}
+          onChange={(event) => change({ tag: event.target.value || undefined })}
+        >
+          <option value="">{t('app.any')}</option>
+          {tags.data?.map((tag) => (
+            <option key={tag.id} value={tag.name}>
+              {tag.name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          id="filter-view"
+          label={t('assets.view')}
+          value={filters.view ?? 'current'}
+          onChange={(event) => {
+            const view = event.target.value as Filters['view'];
+            change({ view: view === 'current' ? undefined : view });
+          }}
+        >
+          {ASSET_VIEWS.map((view) => (
+            <option key={view} value={view}>
+              {t(`assets.views.${view}`)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          id="filter-sort"
+          label={t('assets.sort')}
+          value={filters.sort ?? 'name'}
+          onChange={(event) => {
+            const sort = event.target.value as Filters['sort'];
+            change({ sort: sort === 'name' ? undefined : sort });
+          }}
+        >
+          {ASSET_SORTS.map((sort) => (
+            <option key={sort} value={sort}>
+              {t(`assets.sorts.${sort}`)}
+            </option>
+          ))}
+        </SelectField>
+        <CheckField
+          label={t('assets.lowOnly')}
+          checked={filters.low === true}
+          onChange={(on) => change({ low: on || undefined })}
+        />
+      </div>
+      {active && (
+        <Button
+          look="quiet"
+          className="mt-2 -ml-4"
+          onClick={() =>
+            change({
+              locationId: undefined,
+              inside: undefined,
+              categoryId: undefined,
+              statusId: undefined,
+              ownerId: undefined,
+              tag: undefined,
+              low: undefined,
+            })
+          }
+        >
+          {t('assets.clear')}
+        </Button>
+      )}
+    </Panel>
+  );
+}
+
+function EmptyTrash() {
+  const { t } = useTranslation();
+  const { household } = useHousehold();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
+  return (
+    <>
+      <Button
+        look="danger"
+        onClick={() =>
+          setConfirming({
+            title: t('assets.emptyTrashTitle'),
+            text: t('assets.emptyTrashText'),
+            action: t('assets.emptyTheTrash'),
+            danger: true,
+            run: async () => {
+              await api.delete(`/households/${household.id}/trash`);
+              await refresh(['household', household.id]);
+              toast(t('assets.trashEmptied'));
+            },
+          })
+        }
+      >
+        {t('assets.emptyTheTrash')}
+      </Button>
+      <ConfirmDialog request={confirming} onClose={() => setConfirming(null)} />
+    </>
+  );
+}

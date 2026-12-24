@@ -49,6 +49,7 @@ export function SettingsLayout() {
   const items = [
     { to: '/settings', label: t('settings.profile') },
     ...(current ? [{ to: '/settings/household', label: t('settings.household') }] : []),
+    ...(current?.can('assets.read') ? [{ to: '/settings/lists', label: t('settings.lists') }] : []),
     ...(current?.can('members.read')
       ? [{ to: '/settings/members', label: t('settings.members') }]
       : []),

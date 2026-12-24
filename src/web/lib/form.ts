@@ -6,6 +6,7 @@ import { ApiError } from './api.ts';
 import i18n from './i18n.ts';
 
 function describeIssue(t: TFunction, issue: z.core.$ZodIssue): string {
+  if ('origin' in issue && issue.origin === 'number') return t('validation.invalid');
   if (issue.code === 'too_small') {
     return Number(issue.minimum) <= 1
       ? t('validation.required')
@@ -28,10 +29,13 @@ export function errorText(error: unknown): string {
 export function useForm<S extends z.ZodType, V extends Record<string, unknown>>({
   schema,
   initial,
+  prepare = (values) => values,
   onSubmit,
 }: {
   schema: S;
   initial: V;
+  /** Turns what was typed into what the schema expects, such as a price into cents. */
+  prepare?: (values: V) => unknown;
   onSubmit: (values: z.output<S>) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
@@ -41,18 +45,33 @@ export function useForm<S extends z.ZodType, V extends Record<string, unknown>>(
   const [busy, setBusy] = useState(false);
   const formId = useId();
 
-  const focusField = (name: string) =>
-    document.getElementById(`${formId}-${name.replaceAll('.', '-')}`)?.focus();
+  const idOf = (name: string) => `${formId}-${name.replaceAll('.', '-')}`;
+  const focusField = (name: string) => {
+    const input = document.getElementById(idOf(name));
+    // A field in a folded section cannot be focused.
+    const section = input?.closest('details');
+    if (section) section.open = true;
+    input?.focus();
+  };
+
+  /** One bad tag, at "tags.3", is shown at the field "tags". */
+  const fieldOf = (path: PropertyKey[]) => {
+    for (let length = path.length; length > 0; length--) {
+      const name = path.slice(0, length).join('.');
+      if (name in values) return name;
+    }
+    return path.join('.');
+  };
 
   async function submit(event: SyntheticEvent) {
     event.preventDefault();
     if (busy) return;
     setFailure(null);
-    const parsed = schema.safeParse(values);
+    const parsed = schema.safeParse(prepare(values));
     if (!parsed.success) {
       const found: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
-        found[issue.path.join('.')] ??= describeIssue(t, issue);
+        found[fieldOf(issue.path)] ??= describeIssue(t, issue);
       }
       setErrors(found);
       focusField(Object.keys(found)[0] ?? '');
@@ -80,7 +99,12 @@ export function useForm<S extends z.ZodType, V extends Record<string, unknown>>(
     busy,
     failure,
     submit,
-    set: (change: Partial<V>) => setValues((old) => ({ ...old, ...change })),
+    set: (change: Partial<V>) => {
+      setValues((old) => ({ ...old, ...change }));
+      setErrors((old) =>
+        Object.fromEntries(Object.entries(old).filter(([name]) => !(name in change))),
+      );
+    },
     reset: (next: V = initial) => {
       setValues(next);
       setErrors({});
@@ -89,7 +113,7 @@ export function useForm<S extends z.ZodType, V extends Record<string, unknown>>(
     /** Everything a text box or list needs to take part in the form. */
     field<K extends keyof V & string>(name: K) {
       return {
-        id: `${formId}-${name}`,
+        id: idOf(name),
         name,
         value: values[name] as string,
         error: errors[name],
