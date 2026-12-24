@@ -7,7 +7,7 @@ import {
   listPolicies,
   updatePolicy,
 } from '../../services/insurance.ts';
-import { currentHousehold, currentSession } from '../access.ts';
+import { currentHousehold, currentSession, currentViewer } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
   type Api,
@@ -36,7 +36,7 @@ export function insuranceRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: z.array(policySchema) },
       },
     },
-    (request) => listPolicies(db, currentHousehold(request).householdId, request.query.assetId),
+    (request) => listPolicies(db, currentViewer(request), request.query.assetId),
   );
 
   api.post(
@@ -55,7 +55,7 @@ export function insuranceRoutes(api: Api, { db }: AppDeps): void {
   api.get(
     `${base}/insurance/:policyId`,
     { config: read, schema: { tags, params: policyParams, response: { 200: policySchema } } },
-    (request) => getPolicy(db, currentHousehold(request).householdId, request.params.policyId),
+    (request) => getPolicy(db, currentViewer(request), request.params.policyId),
   );
 
   api.put(

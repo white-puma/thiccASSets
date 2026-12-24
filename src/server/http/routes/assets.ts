@@ -39,7 +39,7 @@ import { findCopies, findSimilar, keepApart } from '../../services/copies.ts';
 import { checkImport, importAssets } from '../../services/import.ts';
 import { addLink, deleteLink, listLinks } from '../../services/links.ts';
 import { addValuation, deleteValuation } from '../../services/values.ts';
-import { currentHousehold, currentSession } from '../access.ts';
+import { currentHousehold, currentSession, currentViewer } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
   type Api,
@@ -68,7 +68,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: assetPageSchema },
       },
     },
-    (request) => listAssets(db, currentHousehold(request).householdId, request.query),
+    (request) => listAssets(db, currentViewer(request), request.query),
   );
 
   api.post(
@@ -116,7 +116,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: assetExportSchema },
       },
     },
-    (request) => exportAssets(db, currentHousehold(request).householdId, request.query),
+    (request) => exportAssets(db, currentViewer(request), request.query),
   );
 
   // Thousands of rows take more room than any other request.
@@ -134,7 +134,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: importReportSchema },
       },
     },
-    (request) => checkImport(db, currentHousehold(request).householdId, request.body),
+    (request) => checkImport(db, currentViewer(request), request.body),
   );
 
   api.post(
@@ -167,7 +167,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: copiesSchema },
       },
     },
-    (request) => findCopies(db, currentHousehold(request).householdId),
+    (request) => findCopies(db, currentViewer(request)),
   );
 
   api.post(
@@ -183,7 +183,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       },
     },
     async (request, reply) => {
-      keepApart(db, currentHousehold(request).householdId, request.body.ids);
+      keepApart(db, currentViewer(request), request.body.ids);
       return reply.status(204).send(null);
     },
   );
@@ -200,13 +200,13 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: z.array(assetSummarySchema) },
       },
     },
-    (request) => findSimilar(db, currentHousehold(request).householdId, request.query),
+    (request) => findSimilar(db, currentViewer(request), request.query),
   );
 
   api.get(
     `${base}/assets/:assetId`,
     { config: read, schema: { tags, params: assetParams, response: { 200: assetSchema } } },
-    (request) => getAsset(db, currentHousehold(request).householdId, request.params.assetId),
+    (request) => getAsset(db, currentViewer(request), request.params.assetId),
   );
 
   api.put(
@@ -341,9 +341,9 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       },
     },
     (request) => {
-      const { householdId } = currentHousehold(request);
-      const { id } = getAsset(db, householdId, request.params.assetId);
-      return listAudit(db, householdId, request.query, id);
+      const viewer = currentViewer(request);
+      const { id } = getAsset(db, viewer, request.params.assetId);
+      return listAudit(db, viewer, request.query, id);
     },
   );
 
@@ -363,7 +363,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       const { householdId } = currentHousehold(request);
       const { assetId } = request.params;
       addValuation(db, currentSession(request).user, householdId, assetId, request.body);
-      return getAsset(db, householdId, assetId);
+      return getAsset(db, currentViewer(request), assetId);
     },
   );
 
@@ -381,7 +381,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       const { householdId } = currentHousehold(request);
       const { assetId, valuationId } = request.params;
       deleteValuation(db, currentSession(request).user, householdId, assetId, valuationId);
-      return getAsset(db, householdId, assetId);
+      return getAsset(db, currentViewer(request), assetId);
     },
   );
 
@@ -396,7 +396,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: z.array(assetLinkSchema) },
       },
     },
-    (request) => listLinks(db, currentHousehold(request).householdId, request.params.assetId),
+    (request) => listLinks(db, currentViewer(request), request.params.assetId),
   );
 
   api.post(
@@ -414,7 +414,7 @@ export function assetRoutes(api: Api, { db }: AppDeps): void {
       const { householdId } = currentHousehold(request);
       const { assetId } = request.params;
       addLink(db, currentSession(request).user, householdId, assetId, request.body);
-      return listLinks(db, householdId, assetId);
+      return listLinks(db, currentViewer(request), assetId);
     },
   );
 

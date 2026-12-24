@@ -1,12 +1,12 @@
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { decimals } from '../../shared/money.ts';
-import type { Asset, CustomField, Stock } from '../../shared/schemas.ts';
+import type { Asset, AssetFilters, CustomField, Stock } from '../../shared/schemas.ts';
 import { LEVEL, SHEET_COLUMNS, type SheetColumn } from '../../shared/spreadsheet.ts';
 import { dayIn } from '../../shared/value.ts';
 import { api } from '../lib/api.ts';
 import { errorText } from '../lib/form.ts';
-import { type AssetExport, type AssetFilters, exportPath } from '../lib/queries.ts';
+import { type AssetExport, exportPath } from '../lib/queries.ts';
 import { download, type Kind, type Table, type Value, writeSheets } from '../lib/spreadsheet.ts';
 import { useCatalog } from './Catalog.tsx';
 import { useHousehold } from './Shell.tsx';

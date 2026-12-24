@@ -1,14 +1,15 @@
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
-import type { AssetLink, LinkInput } from '../../shared/schemas.ts';
+import type { AssetLink, LinkInput, LinkKind } from '../../shared/schemas.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { asset, assetLink } from '../db/schema.ts';
 import { AppError, notFound } from '../errors.ts';
 import { getEditableRow, getRow, summariesOf, targetOf } from './assets.ts';
 import { type Actor, recordAudit } from './audit.ts';
+import { type Viewer, viewing, visibleTo } from './visibility.ts';
 
 /** What goes with an asset, and what the asset itself goes with. Nothing from the trash. */
-export function listLinks(db: Tx, householdId: string, assetId: string): AssetLink[] {
-  getRow(db, householdId, assetId);
+export function listLinks(db: Tx, viewer: Viewer, assetId: string): AssetLink[] {
+  getRow(db, viewer, assetId);
   const rows = db
     .select()
     .from(assetLink)
@@ -22,7 +23,7 @@ export function listLinks(db: Tx, householdId: string, assetId: string): AssetLi
   const others = new Map(
     summariesOf(
       db,
-      householdId,
+      viewer,
       rows.map((row) => row.other),
     ).map((summary) => [summary.id, summary]),
   );
@@ -39,9 +40,10 @@ export function addLink(
   assetId: string,
   { assetId: otherId, kind, reverse }: LinkInput,
 ): void {
+  const viewer = viewing(householdId, actor);
   db.transaction((tx) => {
-    const own = getEditableRow(tx, householdId, assetId);
-    const other = getEditableRow(tx, householdId, otherId);
+    const own = getEditableRow(tx, viewer, assetId);
+    const other = getEditableRow(tx, viewer, otherId);
     const [main, part] = reverse ? [other, own] : [own, other];
     const between = (a: string, b: string) =>
       and(eq(assetLink.assetId, a), eq(assetLink.otherId, b));
@@ -56,18 +58,7 @@ export function addLink(
       });
     }
     tx.insert(assetLink).values({ assetId: main.id, otherId: part.id, kind }).run();
-    // In the history of both, because either of them can be looked at later.
-    const action = 'asset.linked';
-    const log = (target: typeof own, name: string, reverse: boolean) =>
-      recordAudit(tx, {
-        householdId,
-        actor,
-        action,
-        target: targetOf(target),
-        detail: { kind, reverse, name },
-      });
-    log(main, part.name, false);
-    log(part, main.name, true);
+    record(tx, { householdId, actor, action: 'asset.linked', kind, main, part });
   });
 }
 
@@ -75,26 +66,47 @@ export function deleteLink(db: Db, actor: Actor, householdId: string, linkId: st
   db.transaction((tx) => {
     const link = tx.select().from(assetLink).where(eq(assetLink.id, linkId)).get();
     if (!link) throw notFound('That link');
-    const main = getRow(tx, householdId, link.assetId);
-    const part = getRow(tx, householdId, link.otherId);
+    const viewer = viewing(householdId, actor);
+    const main = getRow(tx, viewer, link.assetId);
+    const part = getRow(tx, viewer, link.otherId);
     tx.delete(assetLink).where(eq(assetLink.id, linkId)).run();
-    for (const [row, other, reverse] of [
-      [main, part, false],
-      [part, main, true],
-    ] as const) {
-      recordAudit(tx, {
-        householdId,
-        actor,
-        action: 'asset.unlinked',
-        target: targetOf(row),
-        detail: { kind: link.kind, reverse, name: other.name },
-      });
-    }
+    record(tx, { householdId, actor, action: 'asset.unlinked', kind: link.kind, main, part });
   });
 }
 
+type Row = ReturnType<typeof getRow>;
+
+/** In the history of both, because either of them can be looked at later. */
+function record(
+  tx: Tx,
+  {
+    main,
+    part,
+    kind,
+    ...about
+  }: {
+    householdId: string;
+    actor: Actor;
+    action: 'asset.linked' | 'asset.unlinked';
+    kind: LinkKind;
+    main: Row;
+    part: Row;
+  },
+): void {
+  // Each line names the other one, so it is private as soon as either of them is.
+  const privateTo = main.privateTo ?? part.privateTo;
+  const log = (row: Row, other: Row, reverse: boolean) =>
+    recordAudit(tx, {
+      ...about,
+      target: { ...targetOf(row), privateTo },
+      detail: { kind, reverse, name: other.name, otherId: other.id },
+    });
+  log(main, part, false);
+  log(part, main, true);
+}
+
 /** Its parts, its accessories and what is in its kit, with everything that belongs to those. */
-export function belongingTo(tx: Tx, assetId: string): string[] {
+export function belongingTo(tx: Tx, viewer: Viewer, assetId: string): string[] {
   const found = new Set([assetId]);
   for (let next = [assetId]; next.length > 0; ) {
     next = tx
@@ -106,6 +118,7 @@ export function belongingTo(tx: Tx, assetId: string): string[] {
           inArray(assetLink.assetId, next),
           inArray(assetLink.kind, ['part', 'accessory', 'kit']),
           isNull(asset.deletedAt),
+          visibleTo(viewer),
         ),
       )
       .all()

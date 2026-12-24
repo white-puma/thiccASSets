@@ -4,6 +4,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { asset, location, policy, stock } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
+import { type Viewer, viewing, visibleTo } from './visibility.ts';
 
 /** "Shelf 2" comes before "Shelf 10". */
 export const byName = (a: { name: string }, b: { name: string }) =>
@@ -15,15 +16,13 @@ function toLocation(row: typeof location.$inferSelect, assetCount: number): Loca
 }
 
 /** All of them at once. Even a big household has few enough to draw the whole tree from. */
-export function listLocations(db: Tx, householdId: string): Location[] {
+export function listLocations(db: Tx, viewer: Viewer): Location[] {
   const counts = new Map(
     db
       .select({ id: stock.locationId, n: count() })
       .from(stock)
       .innerJoin(asset, eq(asset.id, stock.assetId))
-      .where(
-        and(eq(stock.householdId, householdId), isNull(asset.deletedAt), isNull(asset.archivedAt)),
-      )
+      .where(and(visibleTo(viewer), isNull(asset.deletedAt), isNull(asset.archivedAt)))
       .groupBy(stock.locationId)
       .all()
       .map(({ id, n }) => [id, n]),
@@ -31,7 +30,7 @@ export function listLocations(db: Tx, householdId: string): Location[] {
   return db
     .select()
     .from(location)
-    .where(eq(location.householdId, householdId))
+    .where(eq(location.householdId, viewer.householdId))
     .all()
     .map((row) => toLocation(row, counts.get(row.id) ?? 0))
     .toSorted(byName);
@@ -45,18 +44,25 @@ function getRow(tx: Tx, householdId: string, locationId: string) {
     .get();
 }
 
-function getLocation(tx: Tx, householdId: string, locationId: string) {
+export function getLocation(tx: Tx, householdId: string, locationId: string) {
   const row = getRow(tx, householdId, locationId);
   if (!row) throw notFound('That location');
   return row;
 }
 
-function countIn(tx: Tx, locationId: string): number {
+function countIn(tx: Tx, viewer: Viewer, locationId: string): number {
   const row = tx
     .select({ n: count() })
     .from(stock)
     .innerJoin(asset, eq(asset.id, stock.assetId))
-    .where(and(eq(stock.locationId, locationId), isNull(asset.deletedAt), isNull(asset.archivedAt)))
+    .where(
+      and(
+        visibleTo(viewer),
+        eq(stock.locationId, locationId),
+        isNull(asset.deletedAt),
+        isNull(asset.archivedAt),
+      ),
+    )
     .get();
   return row?.n ?? 0;
 }
@@ -173,7 +179,7 @@ export function updateLocation(
     if ((['name', 'type', 'description'] as const).some((key) => row[key] !== before[key])) {
       recordAudit(tx, { householdId, actor, action: 'location.updated', target });
     }
-    return toLocation(row, countIn(tx, row.id));
+    return toLocation(row, countIn(tx, viewing(householdId, actor), row.id));
   });
 }
 
@@ -204,14 +210,15 @@ export function deleteLocation(
         .all()
         .map((s) => [s.assetId, s]),
     );
-    const names = new Map(
+    // Also what is private to somebody else, and what the history says about that stays private.
+    const moved = new Map(
       tx
-        .select({ id: asset.id, name: asset.name })
+        .select({ id: asset.id, name: asset.name, privateTo: asset.privateTo })
         .from(asset)
         .innerJoin(stock, eq(stock.assetId, asset.id))
         .where(eq(stock.locationId, locationId))
         .all()
-        .map(({ id, name }) => [id, name]),
+        .map((row) => [row.id, { type: 'asset', ...row }]),
     );
     for (const { id, assetId, quantity } of leaving) {
       const other = already.get(assetId);
@@ -222,12 +229,14 @@ export function deleteLocation(
           .run();
         tx.delete(stock).where(eq(stock.id, id)).run();
       } else tx.update(stock).set({ locationId: up, spot: '' }).where(eq(stock.id, id)).run();
+      const target = moved.get(assetId);
+      const detail = { from, to, quantity };
       recordAudit(tx, {
         householdId,
         actor,
         action: 'asset.moved',
-        target: { type: 'asset', id: assetId, name: names.get(assetId) ?? '' },
-        detail: { from, to, quantity },
+        ...(target && { target }),
+        detail,
       });
     }
     const affected = leaving.map((s) => s.assetId);

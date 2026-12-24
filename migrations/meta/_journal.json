@@ -36,6 +36,13 @@
       "when": 1798075475181,
       "tag": "0004_values_links_and_insurance",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798077398997,
+      "tag": "0005_privacy_shares_and_views",
+      "breakpoints": true
     }
   ]
 }

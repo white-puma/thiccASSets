@@ -24,7 +24,7 @@ import {
 } from '../../services/households.ts';
 import { createInvitation, listInvitations, revokeInvitation } from '../../services/invitations.ts';
 import { createPerson, deletePerson, listPeople, updatePerson } from '../../services/people.ts';
-import { currentHousehold, currentSession } from '../access.ts';
+import { currentHousehold, currentSession, currentViewer } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
   type Api,
@@ -265,6 +265,6 @@ export function householdRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: auditPageSchema },
       },
     },
-    (request) => listAudit(db, currentHousehold(request).householdId, request.query),
+    (request) => listAudit(db, currentViewer(request), request.query),
   );
 }

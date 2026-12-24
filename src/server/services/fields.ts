@@ -1,17 +1,24 @@
-import { and, asc, count, eq, isNull, max, notInArray } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, max, notInArray, type SQL, sql } from 'drizzle-orm';
 import { readFieldValue } from '../../shared/fields.ts';
-import type { CreateField, CustomField, UpdateField } from '../../shared/schemas.ts';
+import {
+  type AssetFilters,
+  type CreateField,
+  type CustomField,
+  NONE,
+  type UpdateField,
+} from '../../shared/schemas.ts';
 import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { newId } from '../db/id.ts';
 import { asset, category, customField, fieldCategory, fieldValue } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
-import { indexAsset } from './search.ts';
+import { indexAsset, inList } from './search.ts';
+import { nobody, notHiddenFrom, type Viewer, viewing } from './visibility.ts';
 
 const MAX_FIELDS = 100;
 
-export function listFields(db: Tx, householdId: string): CustomField[] {
+export function listFields(db: Tx, { householdId, userId }: Viewer): CustomField[] {
   const categories = Map.groupBy(
     db
       .select({ fieldId: fieldCategory.fieldId, categoryId: fieldCategory.categoryId })
@@ -25,7 +32,10 @@ export function listFields(db: Tx, householdId: string): CustomField[] {
     .select({ field: customField, assetCount: count(asset.id) })
     .from(customField)
     .leftJoin(fieldValue, eq(fieldValue.fieldId, customField.id))
-    .leftJoin(asset, and(eq(asset.id, fieldValue.assetId), isNull(asset.deletedAt)))
+    .leftJoin(
+      asset,
+      and(eq(asset.id, fieldValue.assetId), isNull(asset.deletedAt), notHiddenFrom(userId)),
+    )
     .where(eq(customField.householdId, householdId))
     .groupBy(customField.id)
     .orderBy(asc(customField.position), asc(customField.id))
@@ -44,8 +54,8 @@ export function listFields(db: Tx, householdId: string): CustomField[] {
     }));
 }
 
-function getField(tx: Tx, householdId: string, fieldId: string): CustomField {
-  const found = listFields(tx, householdId).find((f) => f.id === fieldId);
+function getField(tx: Tx, viewer: Viewer, fieldId: string): CustomField {
+  const found = listFields(tx, viewer).find((f) => f.id === fieldId);
   if (!found) throw notFound('That field');
   return found;
 }
@@ -126,7 +136,7 @@ export function createField(
       .get();
     setCategories(tx, householdId, row.id, input.categoryIds ?? []);
     recordAudit(tx, { householdId, actor, action: 'field.created', target: targetOf(row) });
-    return getField(tx, householdId, row.id);
+    return getField(tx, viewing(householdId, actor), row.id);
   });
 }
 
@@ -138,7 +148,7 @@ export function updateField(
   input: UpdateField,
 ): CustomField {
   return db.transaction((tx) => {
-    const before = getField(tx, householdId, fieldId);
+    const before = getField(tx, viewing(householdId, actor), fieldId);
     if (before.version !== input.version) throw staleVersion();
     const change = prepare(before.type, input, before);
     tx.update(customField)
@@ -155,14 +165,14 @@ export function updateField(
     }
     const target = targetOf({ id: fieldId, name: input.name });
     recordAudit(tx, { householdId, actor, action: 'field.updated', target });
-    return getField(tx, householdId, fieldId);
+    return getField(tx, viewing(householdId, actor), fieldId);
   });
 }
 
 /** Also deletes what assets have in it. */
 export function deleteField(db: Db, actor: Actor, householdId: string, fieldId: string): void {
   db.transaction((tx) => {
-    const target = targetOf(getField(tx, householdId, fieldId));
+    const target = targetOf(getField(tx, viewing(householdId, actor), fieldId));
     const assets = tx
       .select({ id: fieldValue.assetId })
       .from(fieldValue)
@@ -189,7 +199,7 @@ export function readFieldValues(
 ): Record<string, string> {
   const given = Object.entries(values).filter(([, value]) => value.trim() !== '');
   if (given.length === 0) return {};
-  const fields = new Map(listFields(tx, householdId).map((f) => [f.id, f]));
+  const fields = new Map(listFields(tx, nobody(householdId)).map((f) => [f.id, f]));
   return Object.fromEntries(
     given.map(([fieldId, value]) => {
       const field = fields.get(fieldId);
@@ -219,7 +229,7 @@ export function describeFieldChanges(
   before: Record<string, string>,
   after: Record<string, string>,
 ): Record<string, unknown> {
-  const changed = listFields(tx, householdId).filter((f) => before[f.id] !== after[f.id]);
+  const changed = listFields(tx, nobody(householdId)).filter((f) => before[f.id] !== after[f.id]);
   const show = (field: CustomField, value: string | undefined): string | null => {
     if (value === undefined) return null;
     if (field.type === 'choice') return field.choices.find((c) => c.id === value)?.name ?? null;
@@ -236,4 +246,67 @@ export function describeFieldChanges(
       },
     ]),
   );
+}
+
+// Finding assets by them ------------------------------------------------------
+
+const contentOf = (fieldId: string) =>
+  sql`(select ${fieldValue.value} from ${fieldValue} where ${fieldValue.assetId} = ${asset.id} and ${fieldValue.fieldId} = ${fieldId})`;
+
+/** Narrows assets down by one of these fields. Without a value, to those that have one in it. */
+export function whereField(
+  db: Tx,
+  householdId: string,
+  { fieldId, fieldIs, fieldFrom, fieldTo }: AssetFilters,
+): SQL | undefined {
+  if (!fieldId) return undefined;
+  const field = listFields(db, nobody(householdId)).find((f) => f.id === fieldId);
+  // A saved view can be older than the last clean-up of the fields.
+  if (!field) return sql`0`;
+  const value = contentOf(fieldId);
+  if (fieldIs === NONE) return sql`${value} is null`;
+  const conditions = [sql`${value} is not null`];
+  if (field.type === 'number' || field.type === 'date') {
+    const compared = field.type === 'number' ? sql`cast(${value} as real)` : value;
+    const read = (text = '') => {
+      const end = text ? readFieldValue(field, text) : null;
+      return end !== null && field.type === 'number' ? Number(end) : end;
+    };
+    const [from, to] = [read(fieldFrom), read(fieldTo)];
+    if (from !== null) conditions.push(sql`${compared} >= ${from}`);
+    if (to !== null) conditions.push(sql`${compared} <= ${to}`);
+  } else if (fieldIs && (field.type === 'text' || field.type === 'link')) {
+    // Compared here, because the database does not know that "Café" and "cafe" are the same.
+    const wanted = fold(fieldIs);
+    const ids = db
+      .select({ id: fieldValue.assetId, value: fieldValue.value })
+      .from(fieldValue)
+      .where(eq(fieldValue.fieldId, fieldId))
+      .all()
+      .filter((row) => fold(row.value).includes(wanted))
+      .map((row) => row.id);
+    conditions.push(inList(sql`${asset.id}`, ids));
+  } else if (fieldIs) conditions.push(sql`${value} = ${fieldIs}`);
+  return and(...conditions);
+}
+
+/** Sorts assets by one of these fields. Those without anything in it come last. */
+export function byField(db: Tx, householdId: string, fieldId: string): SQL[] {
+  const field = listFields(db, nobody(householdId)).find((f) => f.id === fieldId);
+  if (!field) return [];
+  const value = contentOf(fieldId);
+  const order = () => {
+    switch (field.type) {
+      case 'number':
+        return sql`cast(${value} as real)`;
+      case 'yesNo':
+        return sql`${value} = 'false'`;
+      case 'choice':
+        // In the order in which the household lists them.
+        return sql`(select key from json_each(${JSON.stringify(field.choices.map((c) => c.id))}) where json_each.value = ${value})`;
+      default:
+        return sql`lower(${value})`;
+    }
+  };
+  return [sql`${value} is null`, order()];
 }

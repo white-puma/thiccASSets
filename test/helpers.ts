@@ -1,11 +1,18 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { onTestFinished } from 'vitest';
 import { type Config, loadConfig } from '../src/server/config.ts';
 import { type Running, start } from '../src/server/lifecycle.ts';
 import type { Role } from '../src/shared/access.ts';
-import type { Asset, HouseholdSettings } from '../src/shared/schemas.ts';
+import type {
+  Asset,
+  AssetFile,
+  BulkChange,
+  FileKind,
+  HouseholdSettings,
+} from '../src/shared/schemas.ts';
 
 export const PASSWORD = 'correct horse battery';
 export const SETTINGS: HouseholdSettings = {
@@ -144,21 +151,41 @@ export class TestServer {
   }
 }
 
-/** A household to put things in, with short ways to add them. */
+/** A household to put things in, with short ways to add them, also as somebody else. */
 export async function openHousehold() {
   const server = await TestServer.start();
   const { admin, householdId } = await server.setUp();
   const base = `/households/${householdId}`;
-  /** Sends something that has to work. */
-  const send = async (method: 'post' | 'put', path: string, body: unknown) => {
-    const answer = await admin[method](`${base}${path}`, body);
-    if (answer.status >= 300) throw new Error(`${path}: ${JSON.stringify(answer.body)}`);
-    return answer.body;
+  const as = (client: Client) => {
+    /** Sends something that has to work. */
+    const send = async (method: 'post' | 'put', path: string, body: unknown) => {
+      const answer = await client[method](`${base}${path}`, body);
+      if (answer.status >= 300) throw new Error(`${path}: ${JSON.stringify(answer.body)}`);
+      return answer.body;
+    };
+    const place = async (name: string, parentId: string | null = null): Promise<string> =>
+      (await send('post', '/locations', { name, parentId })).id;
+    const add = (name: string, body: Record<string, unknown> = {}): Promise<Asset> =>
+      send('post', '/assets', { name, ...body });
+    const get = async (path: string) => (await client.get(`${base}${path}`)).body;
+    const change = (ids: string[], change: BulkChange) =>
+      client.post(`${base}/assets/bulk`, { ids, change });
+    const attach = async (assetId: string, kind: FileKind, name: string): Promise<AssetFile> => {
+      const body =
+        kind === 'photo'
+          ? await sharp({ create: { width: 40, height: 40, channels: 3, background: '#c33' } })
+              .png()
+              .toBuffer()
+          : Buffer.from(`%PDF-1.4\n${name}`);
+      const answer = await client.call(
+        'POST',
+        `${base}/assets/${assetId}/files?kind=${kind}&name=${encodeURIComponent(name)}`,
+        { body, headers: { 'content-type': 'application/octet-stream' } },
+      );
+      if (answer.status !== 201) throw new Error(JSON.stringify(answer.body));
+      return answer.body;
+    };
+    return { send, place, add, get, change, attach };
   };
-  const place = async (name: string, parentId: string | null = null): Promise<string> =>
-    (await send('post', '/locations', { name, parentId })).id;
-  const add = (name: string, body: Record<string, unknown> = {}): Promise<Asset> =>
-    send('post', '/assets', { name, ...body });
-  const get = async (path: string) => (await admin.get(`${base}${path}`)).body;
-  return { server, admin, base, send, place, add, get };
+  return { server, admin, householdId, base, as, ...as(admin) };
 }

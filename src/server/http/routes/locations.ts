@@ -28,7 +28,7 @@ import {
   listLocations,
   updateLocation,
 } from '../../services/locations.ts';
-import { currentHousehold, currentSession } from '../access.ts';
+import { currentHousehold, currentSession, currentViewer } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
   type Api,
@@ -54,7 +54,7 @@ export function locationRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: z.array(locationSchema) },
       },
     },
-    (request) => listLocations(db, currentHousehold(request).householdId),
+    (request) => listLocations(db, currentViewer(request)),
   );
 
   api.post(
@@ -125,7 +125,7 @@ export function locationRoutes(api: Api, { db }: AppDeps): void {
       config: read,
       schema: { tags: ['Categories'], params, response: { 200: z.array(categorySchema) } },
     },
-    (request) => listCategories(db, currentHousehold(request).householdId),
+    (request) => listCategories(db, currentViewer(request)),
   );
 
   api.post(
@@ -200,7 +200,7 @@ export function locationRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: z.array(assetStatusSchema) },
       },
     },
-    (request) => listStatuses(db, currentHousehold(request).householdId),
+    (request) => listStatuses(db, currentViewer(request)),
   );
 
   api.post(
@@ -272,6 +272,6 @@ export function locationRoutes(api: Api, { db }: AppDeps): void {
       config: read,
       schema: { tags: ['Tags'], params, response: { 200: z.array(tagSchema) } },
     },
-    (request) => listTags(db, currentHousehold(request).householdId),
+    (request) => listTags(db, currentViewer(request)),
   );
 }

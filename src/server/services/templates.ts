@@ -8,6 +8,7 @@ import { assertReferences } from './assets.ts';
 import { type Actor, recordAudit } from './audit.ts';
 import { listFields, readFieldValues } from './fields.ts';
 import { byName } from './locations.ts';
+import { nobody } from './visibility.ts';
 
 /**
  * Leaves out what a template mentions but the household no longer has, such as a category that was
@@ -31,7 +32,7 @@ export function listTemplates(db: Tx, householdId: string): Template[] {
     idsIn(person),
     idsIn(location),
   ];
-  const fields = new Map(listFields(db, householdId).map((field) => [field.id, field]));
+  const fields = new Map(listFields(db, nobody(householdId)).map((field) => [field.id, field]));
   const still = (known: Set<string>, id: string | null) => (id && known.has(id) ? id : null);
   return rows
     .map(({ id, name, content, version }) => {

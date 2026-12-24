@@ -1,9 +1,24 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { decimals } from '../../shared/money.ts';
 import {
   type Asset,
+  type AssetFilters,
   type AssetInput,
   type AssetQuery,
+  type AssetSort,
   type AssetSummary,
   type BulkChange,
   type CreateAsset,
@@ -15,10 +30,12 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import {
   asset,
+  auditLog,
   category,
   coOwner,
   household,
   person,
+  share,
   status,
   stock,
   tag,
@@ -27,7 +44,14 @@ import {
 } from '../db/schema.ts';
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit, SYSTEM_ACTOR } from './audit.ts';
-import { describeFieldChanges, fieldValuesOf, readFieldValues, setFieldValues } from './fields.ts';
+import {
+  byField,
+  describeFieldChanges,
+  fieldValuesOf,
+  readFieldValues,
+  setFieldValues,
+  whereField,
+} from './fields.ts';
 import { filesOf, photosOf } from './files.ts';
 import { coveredBy, insure } from './insurance.ts';
 import { belongingTo } from './links.ts';
@@ -35,6 +59,7 @@ import { addTags, removeUnusedTags, setTags, tagIds } from './lists.ts';
 import { assertLocation, insideOf, locationPath } from './locations.ts';
 import { indexAsset, inList, isGone, matches, searchText } from './search.ts';
 import { saveValuation, today, valuationsOf } from './values.ts';
+import { type Viewer, viewing, visibleTo } from './visibility.ts';
 
 type Row = typeof asset.$inferSelect;
 interface Scope {
@@ -68,30 +93,32 @@ function toSummary(row: Row, places: Stock[], photoId: string | null): AssetSumm
     stock: places.map(toStock),
     photoId,
     archived: row.archivedAt !== null,
+    isPrivate: row.privateTo !== null,
     deletedAt: row.deletedAt?.toISOString() ?? null,
     version: row.version,
   };
 }
 
-export function getRow(tx: Tx, householdId: string, assetId: string): Row {
+/** What is private to somebody else is answered like something that does not exist. */
+export function getRow(tx: Tx, viewer: Viewer, assetId: string): Row {
   const row = tx
     .select()
     .from(asset)
-    .where(and(eq(asset.householdId, householdId), eq(asset.id, assetId)))
+    .where(and(visibleTo(viewer), eq(asset.id, assetId)))
     .get();
   if (!row) throw notFound('That asset');
   return row;
 }
 
 /** An asset in the trash can be looked at and put back, but not changed. */
-export function getEditableRow(tx: Tx, householdId: string, assetId: string): Row {
-  const row = getRow(tx, householdId, assetId);
+export function getEditableRow(tx: Tx, viewer: Viewer, assetId: string): Row {
+  const row = getRow(tx, viewer, assetId);
   if (row.deletedAt) throw notFound('That asset');
   return row;
 }
 
-export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
-  const row = getRow(db, householdId, assetId);
+export function getAsset(db: Tx, viewer: Viewer, assetId: string): Asset {
+  const row = getRow(db, viewer, assetId);
   const tags = db
     .select({ name: tag.name })
     .from(tagging)
@@ -125,6 +152,7 @@ export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
     notes: row.notes,
     fields: fieldValuesOf(db, assetId),
     files,
+    isYours: row.addedBy !== null && row.addedBy === viewer.userId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -132,12 +160,14 @@ export function getAsset(db: Tx, householdId: string, assetId: string): Asset {
 
 const total = sql<number>`(select coalesce(sum(${stock.quantity}), 0) from ${stock} where ${stock.assetId} = ${asset.id})`;
 
-function filters(db: Tx, householdId: string, query: AssetQuery): (SQL | undefined)[] {
+function filters(db: Tx, viewer: Viewer, query: AssetQuery): (SQL | undefined)[] {
+  const { householdId } = viewer;
   const { view, locationId, inside, categoryId, statusId, ownerId, low } = query;
   const here = (condition: SQL) =>
     sql`${asset.id} in (select ${stock.assetId} from ${stock} where ${stock.householdId} = ${householdId} and ${condition})`;
   return [
-    eq(asset.householdId, householdId),
+    visibleTo(viewer),
+    query.isPrivate ? isNotNull(asset.privateTo) : undefined,
     view === 'trash' ? isNotNull(asset.deletedAt) : isNull(asset.deletedAt),
     view === 'archived' ? isNotNull(asset.archivedAt) : undefined,
     view === 'current' || view === 'gone' ? isNull(asset.archivedAt) : undefined,
@@ -167,6 +197,7 @@ function filters(db: Tx, householdId: string, query: AssetQuery): (SQL | undefin
       : undefined,
     low ? sql`${asset.minQuantity} is not null and ${total} <= ${asset.minQuantity}` : undefined,
     query.policyId ? coveredBy(db, householdId, query.policyId) : undefined,
+    whereField(db, householdId, query),
     ...matches(db, householdId, query.q),
   ];
 }
@@ -187,19 +218,25 @@ const ORDER = {
   updated: [desc(asset.updatedAt)],
   value: [desc(sql`coalesce(${asset.currentValue}, ${estimated}, ${asset.purchasePrice}, -1)`)],
   number: [asc(asset.number)],
-} as const;
+} satisfies Record<AssetSort, SQL[]>;
+
+function order(db: Tx, householdId: string, sort: AssetFilters['sort'] = 'name'): SQL[] {
+  if (sort in ORDER) return ORDER[sort as AssetSort];
+  // By name among those with the same in it.
+  return [...byField(db, householdId, sort.slice('field:'.length)), ...ORDER.name];
+}
 
 export function listAssets(
   db: Tx,
-  householdId: string,
+  viewer: Viewer,
   query: AssetQuery,
 ): { assets: AssetSummary[]; total: number } {
-  const where = and(...filters(db, householdId, query));
+  const where = and(...filters(db, viewer, query));
   const rows = db
     .select()
     .from(asset)
     .where(where)
-    .orderBy(...ORDER[query.sort], asc(asset.id))
+    .orderBy(...order(db, viewer.householdId, query.sort), asc(asset.id))
     .limit(query.limit)
     .offset(query.offset)
     .all();
@@ -210,11 +247,11 @@ export function listAssets(
 }
 
 /** For lists of assets that come from somewhere else. Leaves out what does not exist. */
-export function summariesOf(db: Tx, householdId: string, ids: string[]): AssetSummary[] {
+export function summariesOf(db: Tx, viewer: Viewer, ids: string[]): AssetSummary[] {
   const rows = db
     .select()
     .from(asset)
-    .where(and(eq(asset.householdId, householdId), inList(sql`${asset.id}`, ids)))
+    .where(and(visibleTo(viewer), inList(sql`${asset.id}`, ids)))
     .orderBy(asc(asset.number))
     .all();
   return toSummaries(db, rows);
@@ -244,11 +281,11 @@ function toSummaries(db: Tx, rows: Row[]): AssetSummary[] {
 /** The same assets with everything about them. For an export, which asks for a page at a time. */
 export function exportAssets(
   db: Tx,
-  householdId: string,
+  viewer: Viewer,
   query: AssetQuery,
 ): { assets: Asset[]; total: number } {
-  const page = listAssets(db, householdId, query);
-  return { ...page, assets: page.assets.map(({ id }) => getAsset(db, householdId, id)) };
+  const page = listAssets(db, viewer, query);
+  return { ...page, assets: page.assets.map(({ id }) => getAsset(db, viewer, id)) };
 }
 
 // Checking and preparing -----------------------------------------------------
@@ -270,6 +307,7 @@ export function assertReferences(tx: Tx, householdId: string, input: Partial<Ass
   assertLocation(tx, householdId, input.homeLocationId ?? null, 'homeLocationId');
 }
 
+/** Also when the other one is private. Two cannot share a tag, and this says no more than that. */
 function assertTagIsFree(tx: Tx, householdId: string, assetTag: string, own?: string): void {
   if (!assetTag) return;
   const other = tx
@@ -322,10 +360,12 @@ function addCoOwners(tx: Tx, assetId: string, ownerId: string | null, personIds:
 
 // Changing -------------------------------------------------------------------
 
-export const targetOf = (row: Pick<Row, 'id' | 'name'>) => ({
+/** For the history. What is private stays private there as well. */
+export const targetOf = ({ id, name, privateTo }: Pick<Row, 'id' | 'name' | 'privateTo'>) => ({
   type: 'asset',
-  id: row.id,
-  name: row.name,
+  id,
+  name,
+  privateTo,
 });
 
 export const touch = (tx: Tx, assetId: string, change: Partial<Row> = {}) =>
@@ -346,7 +386,7 @@ export function createAsset(db: Db, actor: Actor, householdId: string, input: Cr
       { ...input, fields: readFieldValues(tx, householdId, input.fields) },
       { to: locationPath(tx, input.stock.locationId) },
     );
-    return getAsset(tx, householdId, id);
+    return getAsset(tx, viewing(householdId, actor), id);
   });
 }
 
@@ -372,7 +412,7 @@ export function skipNumbers(tx: Tx, householdId: string, upTo: number): void {
 export function insertAsset(
   tx: Tx,
   { householdId, actor }: Scope,
-  { stock: place, ...input }: CreateAsset,
+  { stock: place, isPrivate, ...input }: CreateAsset,
   /** What its history says about where it comes from. */
   detail: Record<string, unknown>,
   {
@@ -394,8 +434,13 @@ export function insertAsset(
   };
   const row = tx
     .insert(asset)
-    .values({ ...values, searchText: searchText(values, []) })
-    .returning({ id: asset.id, name: asset.name })
+    .values({
+      ...values,
+      searchText: searchText(values, []),
+      addedBy: actor.id,
+      privateTo: isPrivate ? actor.id : null,
+    })
+    .returning()
     .get();
   tx.insert(stock)
     .values({ ...place, quantity: single ? 1 : place.quantity, assetId: row.id, householdId })
@@ -458,13 +503,14 @@ export function updateAsset(
   assetId: string,
   { version, ...input }: AssetInput & { version: number },
 ): Asset {
+  const viewer = viewing(householdId, actor);
   return db.transaction((tx) => {
-    const row = getEditableRow(tx, householdId, assetId);
+    const row = getEditableRow(tx, viewer, assetId);
     if (row.version !== version) throw staleVersion();
     assertReferences(tx, householdId, input);
     assertTagIsFree(tx, householdId, input.assetTag, assetId);
     const fields = readFieldValues(tx, householdId, input.fields);
-    const before = getAsset(tx, householdId, assetId);
+    const before = getAsset(tx, viewer, assetId);
     if (input.tracking === 'single' && row.tracking === 'quantity') {
       // One item cannot be in two places, or be there three times.
       const [only, ...more] = before.stock;
@@ -499,14 +545,14 @@ export function updateAsset(
     }
     setFieldValues(tx, assetId, fields);
     indexAsset(tx, assetId);
-    const after = getAsset(tx, householdId, assetId);
+    const after = getAsset(tx, viewer, assetId);
     const changes = describeChanges(tx, householdId, before, after);
     if (Object.keys(changes).length > 0) {
       recordAudit(tx, {
         householdId,
         actor,
         action: 'asset.updated',
-        target: targetOf(after),
+        target: targetOf({ ...row, name: after.name }),
         detail: { changes, currency: after.currency },
       });
     }
@@ -517,7 +563,7 @@ export function updateAsset(
 const sameLocation = (locationId: string | null) => (row: Stock) => row.locationId === locationId;
 
 function move(tx: Tx, { householdId, actor }: Scope, assetId: string, input: MoveAsset): void {
-  const row = getEditableRow(tx, householdId, assetId);
+  const row = getEditableRow(tx, viewing(householdId, actor), assetId);
   const places = stockOf(tx, assetId);
   const source =
     input.from === undefined && places.length === 1
@@ -581,12 +627,13 @@ export function moveAsset(
   assetId: string,
   input: MoveAsset,
 ): Asset {
+  const viewer = viewing(householdId, actor);
   return db.transaction((tx) => {
-    const { homeLocationId } = getEditableRow(tx, householdId, assetId);
+    const { homeLocationId } = getEditableRow(tx, viewer, assetId);
     assertLocation(tx, householdId, input.to, 'to');
     const [from, ...others] = stockOf(tx, assetId);
     const goes = input.together && from && others.length === 0 && input.quantity === null;
-    const related = goes ? belongingTo(tx, assetId) : [];
+    const related = goes ? belongingTo(tx, viewer, assetId) : [];
     const visiting = homeLocationId !== null && homeLocationId !== from?.locationId;
     move(tx, { householdId, actor }, assetId, input);
     for (const id of related) {
@@ -594,11 +641,11 @@ export function moveAsset(
       // What is somewhere else was not standing next to it, so it stays there.
       if (!place || more.length > 0 || place.locationId !== from?.locationId) continue;
       // So does what belongs where the main one was only for a while.
-      if (visiting && getRow(tx, householdId, id).homeLocationId === place.locationId) continue;
+      if (visiting && getRow(tx, viewer, id).homeLocationId === place.locationId) continue;
       const { to, makeHome } = input;
       move(tx, { householdId, actor }, id, { ...AS_A_WHOLE, to, makeHome });
     }
-    return getAsset(tx, householdId, assetId);
+    return getAsset(tx, viewer, assetId);
   });
 }
 
@@ -610,8 +657,9 @@ export function setStock(
   assetId: string,
   input: { stock: Stock[]; version: number },
 ): Asset {
+  const viewer = viewing(householdId, actor);
   return db.transaction((tx) => {
-    const row = getEditableRow(tx, householdId, assetId);
+    const row = getEditableRow(tx, viewer, assetId);
     if (row.version !== input.version) throw staleVersion();
     if (row.tracking === 'single') {
       throw new AppError('validation', 'One item has no quantity to change.', {
@@ -640,12 +688,49 @@ export function setStock(
       target: targetOf(row),
       detail: { from, to: add(input.stock), unit: row.unit },
     });
-    return getAsset(tx, householdId, assetId);
+    return getAsset(tx, viewer, assetId);
   });
+}
+
+/**
+ * Only whoever added something can hide it, so that nobody takes what belongs to all out of sight.
+ * Its past goes with it, or the household's activity would still say what it is. Afterwards that
+ * past stays theirs: the others see what happens from the day it is shown to them.
+ */
+function setPrivacy(tx: Tx, { householdId, actor }: Scope, row: Row, isPrivate: boolean): void {
+  if (isPrivate === (row.privateTo !== null)) return;
+  if (isPrivate && row.addedBy !== actor.id) {
+    throw new AppError('not_yours', 'Only whoever added something can make it private.');
+  }
+  const privateTo = isPrivate ? actor.id : null;
+  touch(tx, row.id, { privateTo });
+  if (isPrivate) {
+    tx.delete(share).where(eq(share.assetId, row.id)).run();
+    tx.update(auditLog)
+      .set({ privateTo })
+      .where(
+        and(
+          eq(auditLog.householdId, householdId),
+          isNull(auditLog.privateTo),
+          // Also where the history of another asset says that the two were linked.
+          or(
+            eq(auditLog.targetId, row.id),
+            and(
+              inArray(auditLog.action, ['asset.linked', 'asset.unlinked']),
+              sql`json_extract(${auditLog.detail}, '$.otherId') = ${row.id}`,
+            ),
+          ),
+        ),
+      )
+      .run();
+  }
+  const action = isPrivate ? 'asset.hidden' : 'asset.shown';
+  recordAudit(tx, { householdId, actor, action, target: targetOf({ ...row, privateTo }) });
 }
 
 function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): void {
   const { householdId, actor } = scope;
+  const viewer = viewing(householdId, actor);
   if (change.action === 'move') {
     // A quantity in several locations comes together in the new one.
     for (const { locationId } of stockOf(tx, assetId)) {
@@ -656,9 +741,7 @@ function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): v
     return;
   }
   const row =
-    change.action === 'restore'
-      ? getRow(tx, householdId, assetId)
-      : getEditableRow(tx, householdId, assetId);
+    change.action === 'restore' ? getRow(tx, viewer, assetId) : getEditableRow(tx, viewer, assetId);
   const log = (action: string, detail = {}) =>
     recordAudit(tx, { householdId, actor, action, target: targetOf(row), detail });
   switch (change.action) {
@@ -686,8 +769,11 @@ function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): v
       if (policy) log(change.insured ? 'asset.insured' : 'asset.uninsured', { policy });
       return;
     }
+    case 'privacy':
+      setPrivacy(tx, scope, row, change.isPrivate);
+      return;
     default: {
-      const before = getAsset(tx, householdId, assetId);
+      const before = getAsset(tx, viewer, assetId);
       const { action: _, ...set } = change;
       touch(tx, assetId, set);
       if ('ownerId' in change && change.ownerId) {
@@ -695,7 +781,7 @@ function changeOne(tx: Tx, scope: Scope, assetId: string, change: BulkChange): v
           .where(and(eq(coOwner.assetId, assetId), eq(coOwner.personId, change.ownerId)))
           .run();
       }
-      const changes = describeChanges(tx, householdId, before, getAsset(tx, householdId, assetId));
+      const changes = describeChanges(tx, householdId, before, getAsset(tx, viewer, assetId));
       if (Object.keys(changes).length > 0) log('asset.updated', { changes });
     }
   }
@@ -715,7 +801,7 @@ export function changeAssets(
       assertReferences(tx, householdId, change);
     }
     for (const id of new Set(ids)) {
-      getRow(tx, householdId, id);
+      getRow(tx, viewing(householdId, actor), id);
       changeOne(tx, { householdId, actor }, id, change);
     }
   });
@@ -740,13 +826,14 @@ function purge(tx: Tx, actor: Actor, which: SQL | undefined): number {
 
 export function deleteForGood(db: Db, actor: Actor, householdId: string, assetId: string): void {
   db.transaction((tx) => {
-    const { id } = getRow(tx, householdId, assetId);
+    const { id } = getRow(tx, viewing(householdId, actor), assetId);
     if (purge(tx, actor, eq(asset.id, id)) === 0) throw notFound('That asset');
   });
 }
 
+/** Leaves what others have in there and keep to themselves. The night takes that when it is due. */
 export function emptyTrash(db: Db, actor: Actor, householdId: string): void {
-  db.transaction((tx) => purge(tx, actor, eq(asset.householdId, householdId)));
+  db.transaction((tx) => purge(tx, actor, visibleTo(viewing(householdId, actor))));
 }
 
 /** Runs every night. */

@@ -3,8 +3,8 @@ import type { z } from 'zod';
 import type {
   AdminUser,
   Asset,
+  AssetFilters,
   AssetLink,
-  AssetQuery,
   AssetStatus,
   AssetSummary,
   adminHouseholdSchema,
@@ -45,7 +45,6 @@ export type BackupStatus = z.infer<typeof backupStatusSchema>;
 export type Storage = z.infer<typeof storageSchema>;
 export type AssetPage = z.infer<typeof assetPageSchema>;
 export type AssetExport = z.infer<typeof assetExportSchema>;
-export type AssetFilters = Partial<Omit<AssetQuery, 'offset' | 'limit'>>;
 export type AdminHousehold = z.infer<typeof adminHouseholdSchema>;
 
 const get = <T>(key: readonly unknown[], path: string) =>

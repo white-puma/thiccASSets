@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import type { Role } from '../../shared/access.ts';
 import type {
+  AssetFilters,
   Condition,
   DateFormat,
   Depreciation,
@@ -225,6 +226,8 @@ export const auditLog = sqliteTable(
     targetId: text('target_id'),
     targetName: text('target_name'),
     detail: text('detail', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    /** The only account that may read this line. It is about something private. */
+    privateTo: text('private_to').references(() => user.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -341,6 +344,13 @@ export const asset = sqliteTable(
     archivedAt: timestamp('archived_at'),
     /** Set while the asset is in the trash. */
     deletedAt: timestamp('deleted_at'),
+    /** The account that added it, and the only one that may make it private. */
+    addedBy: text('added_by').references(() => user.id, { onDelete: 'set null' }),
+    /**
+     * The only account that may know about it. `services/visibility.ts` sees to that. It goes with
+     * the account, because without it everybody would see it.
+     */
+    privateTo: text('private_to').references(() => user.id, { onDelete: 'cascade' }),
     version: integer('version').notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -353,6 +363,7 @@ export const asset = sqliteTable(
     index('asset_owner_idx').on(t.ownerId),
     index('asset_home_idx').on(t.homeLocationId),
     index('asset_deleted_idx').on(t.deletedAt),
+    index('asset_private_idx').on(t.privateTo).where(sql`${t.privateTo} is not null`),
     check('asset_tracking_check', sql`${t.tracking} in ('single', 'quantity')`),
   ],
 );
@@ -628,6 +639,51 @@ export const assetFile = sqliteTable(
 );
 
 /** Recurring background work. The next run time lives here, so a restart loses nothing. */
+/** What a guest may see: one asset, or a location with everything in it. */
+export const share = sqliteTable(
+  'share',
+  {
+    id: primaryId(),
+    /** The guest's place in the household. When that ends, so does this. */
+    membershipId: text('membership_id')
+      .notNull()
+      .references(() => membership.id, { onDelete: 'cascade' }),
+    assetId: text('asset_id').references(() => asset.id, { onDelete: 'cascade' }),
+    locationId: text('location_id').references(() => location.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('share_asset_idx').on(t.membershipId, t.assetId),
+    uniqueIndex('share_location_idx').on(t.membershipId, t.locationId),
+    index('share_by_asset_idx').on(t.assetId),
+    index('share_by_location_idx').on(t.locationId),
+    check('share_target_check', sql`(${t.assetId} is null) <> (${t.locationId} is null)`),
+  ],
+);
+
+/** A search with its filters, kept under a name. */
+export const savedView = sqliteTable(
+  'saved_view',
+  {
+    id: primaryId(),
+    householdId: text('household_id')
+      .notNull()
+      .references(() => household.id, { onDelete: 'cascade' }),
+    /** Who saved it. It goes with the account. */
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    filters: text('filters', { mode: 'json' }).$type<AssetFilters>().notNull(),
+    /** Whether the others in the household see it too. */
+    shared: integer('shared', { mode: 'boolean' }).notNull().default(false),
+    version: integer('version').notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('saved_view_household_idx').on(t.householdId)],
+);
+
 export const job = sqliteTable('job', {
   key: text('key').primaryKey(),
   nextRunAt: timestamp('next_run_at').notNull(),

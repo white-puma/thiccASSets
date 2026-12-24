@@ -19,6 +19,8 @@ const STATUS: Record<ErrorCode, number> = {
   tag_taken: 409,
   inside_itself: 409,
   already_linked: 409,
+  not_yours: 403,
+  still_member: 409,
   last_status: 409,
   too_many: 409,
   backup_invalid: 422,

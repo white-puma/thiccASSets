@@ -17,6 +17,8 @@ export const CAPABILITIES = [
   'assets.write',
   'trash.empty',
   'audit.read',
+  'guests.share',
+  'shared.read',
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -31,13 +33,14 @@ const MEMBER_READ: readonly Capability[] = [
  * The single source of truth for what each role may do. The server enforces it, and the
  * interface reads it only to hide controls that would be refused.
  *
- * A guest sees the household's name and nothing else until something is shared with them.
+ * A guest sees the household's name and what somebody shares with them, which has routes of its own.
+ * No role says anything about private assets: see `services/visibility.ts`.
  */
 export const ROLE_CAPABILITIES: Readonly<Record<Role, readonly Capability[]>> = {
   household_admin: CAPABILITIES,
-  member: [...MEMBER_READ, 'people.write', 'assets.write'],
+  member: [...MEMBER_READ, 'people.write', 'assets.write', 'guests.share'],
   read_only: MEMBER_READ,
-  guest: ['household.read'],
+  guest: ['household.read', 'shared.read'],
 };
 
 export function roleCan(role: Role, capability: Capability): boolean {

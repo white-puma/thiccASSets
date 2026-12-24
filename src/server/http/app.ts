@@ -29,6 +29,8 @@ import { householdRoutes } from './routes/households.ts';
 import { insuranceRoutes } from './routes/insurance.ts';
 import { locationRoutes } from './routes/locations.ts';
 import { publicRoutes } from './routes/public.ts';
+import { sharingRoutes } from './routes/sharing.ts';
+import { viewRoutes } from './routes/views.ts';
 
 export interface AppDeps {
   config: Config;
@@ -163,6 +165,8 @@ export async function buildApp(deps: AppDeps): Promise<App> {
       assetRoutes(typed, deps);
       fileRoutes(typed, deps);
       insuranceRoutes(typed, deps);
+      sharingRoutes(typed, deps);
+      viewRoutes(typed, deps);
       fieldRoutes(typed, deps);
       adminRoutes(typed, deps);
     },

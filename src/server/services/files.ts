@@ -3,7 +3,19 @@ import { cp, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path';
 import { type Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { and, asc, count, eq, inArray, max, min, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  max,
+  min,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { AssetFile, FileKind, FileSize } from '../../shared/schemas.ts';
 import type { Config } from '../config.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -13,6 +25,7 @@ import { AppError, notFound } from '../errors.ts';
 import { freeSpace, holdingFiles, isDiskFull, noSpace } from '../files/disk.ts';
 import { detectType, isPictureType, makePictures } from '../files/pictures.ts';
 import { type Actor, recordAudit } from './audit.ts';
+import { type Viewer, viewing, visibleTo } from './visibility.ts';
 
 type Row = typeof assetFile.$inferSelect;
 
@@ -57,21 +70,15 @@ export function photosOf(db: Tx, assetIds: string[]): Map<string, string> {
 }
 
 /** The asset has to be there, and not in the trash. */
-function assetNamed(tx: Tx, householdId: string, assetId: string): { id: string; name: string } {
+function parentOf(tx: Tx, viewer: Viewer, assetId: string) {
   const row = tx
-    .select({ id: asset.id, name: asset.name, deletedAt: asset.deletedAt })
+    .select({ id: asset.id, name: asset.name, privateTo: asset.privateTo })
     .from(asset)
-    .where(and(eq(asset.householdId, householdId), eq(asset.id, assetId)))
+    .where(and(visibleTo(viewer), eq(asset.id, assetId), isNull(asset.deletedAt)))
     .get();
-  if (!row || row.deletedAt) throw notFound('That asset');
-  return { id: row.id, name: row.name };
+  if (!row) throw notFound('That asset');
+  return { type: 'asset', ...row };
 }
-
-const targetOf = (row: { id: string; name: string }) => ({
-  type: 'asset',
-  id: row.id,
-  name: row.name,
-});
 
 function getFile(tx: Tx, assetId: string, fileId: string): Row {
   const row = tx
@@ -118,7 +125,8 @@ export async function addFile(
   body: Readable,
   expectedBytes: number,
 ): Promise<AssetFile> {
-  assetNamed(db, householdId, assetId);
+  const viewer = viewing(householdId, actor);
+  parentOf(db, viewer, assetId);
   if (expectedBytes > config.uploadLimit) throw tooLarge(config.uploadLimit);
   if (expectedBytes * 2 > (await freeSpace(config.paths.files))) throw noSpace();
 
@@ -146,7 +154,7 @@ export async function addFile(
     });
     return db.transaction((tx) => {
       // Asked again, because the asset may have gone to the trash while the file arrived.
-      const parent = assetNamed(tx, householdId, assetId);
+      const target = parentOf(tx, viewer, assetId);
       const last = tx
         .select({ position: max(assetFile.position) })
         .from(assetFile)
@@ -171,7 +179,7 @@ export async function addFile(
         householdId,
         actor,
         action: 'asset.file_added',
-        target: targetOf(parent),
+        target,
         detail: { file: row.name, kind },
       });
       return toFile(row);
@@ -193,7 +201,7 @@ export function updateFile(
   input: { kind: FileKind; name: string },
 ): AssetFile {
   return db.transaction((tx) => {
-    const parent = assetNamed(tx, householdId, assetId);
+    const target = parentOf(tx, viewing(householdId, actor), assetId);
     const old = getFile(tx, assetId, fileId);
     if (input.kind === 'photo' && !old.isPicture) throw notAPicture();
     const row = tx.update(assetFile).set(input).where(eq(assetFile.id, fileId)).returning().get();
@@ -202,7 +210,7 @@ export function updateFile(
         householdId,
         actor,
         action: 'asset.file_changed',
-        target: targetOf(parent),
+        target,
         detail: { from: old.name, file: row.name, kind: row.kind },
       });
     }
@@ -211,9 +219,9 @@ export function updateFile(
 }
 
 /** Makes a photo the one that stands for its asset. */
-export function putFirst(db: Db, householdId: string, assetId: string, fileId: string): void {
+export function putFirst(db: Db, viewer: Viewer, assetId: string, fileId: string): void {
   db.transaction((tx) => {
-    assetNamed(tx, householdId, assetId);
+    parentOf(tx, viewer, assetId);
     if (getFile(tx, assetId, fileId).kind !== 'photo') throw notAPicture();
     const first = tx
       .select({ position: min(assetFile.position) })
@@ -236,29 +244,31 @@ export function deleteFile(
   fileId: string,
 ): void {
   db.transaction((tx) => {
-    const parent = assetNamed(tx, householdId, assetId);
+    const target = parentOf(tx, viewing(householdId, actor), assetId);
     const row = getFile(tx, assetId, fileId);
     tx.delete(assetFile).where(eq(assetFile.id, row.id)).run();
     recordAudit(tx, {
       householdId,
       actor,
       action: 'asset.file_deleted',
-      target: targetOf(parent),
+      target,
       detail: { file: row.name, kind: row.kind },
     });
   });
 }
 
+/** `allowed` says which files of which assets, by a condition on both tables. */
 export async function openFile(
   { config, db }: { config: Config; db: Db },
-  householdId: string,
+  allowed: SQL | undefined,
   fileId: string,
   size: FileSize,
 ) {
   const row = db
-    .select()
+    .select({ ...getTableColumns(assetFile) })
     .from(assetFile)
-    .where(and(eq(assetFile.householdId, householdId), eq(assetFile.id, fileId)))
+    .innerJoin(asset, eq(asset.id, assetFile.assetId))
+    .where(and(allowed, eq(assetFile.id, fileId)))
     .get();
   if (!row || (size !== 'full' && !row.isPicture)) throw notFound('That file');
   const path = join(folderOf(config, row.id), PART[size]);

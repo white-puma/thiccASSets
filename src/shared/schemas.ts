@@ -117,6 +117,16 @@ export const memberSchema = z.object({
 });
 export type Member = z.infer<typeof memberSchema>;
 
+/** How many assets nobody but one account can see. That is all that anybody else learns of them. */
+export const privateCountSchema = z.object({
+  userId: id,
+  name: z.string(),
+  /** Whether they still belong to the household. */
+  isMember: z.boolean(),
+  assets: z.number().int(),
+});
+export type PrivateCount = z.infer<typeof privateCountSchema>;
+
 export const createInvitationSchema = z.object({
   role: roleSchema,
   /** Shown to administrators so they remember who the link was for. */
@@ -414,6 +424,8 @@ export type AssetInput = z.infer<typeof assetInputSchema>;
 /** A new asset also says where it is. Afterwards, moving it is a separate step. */
 export const createAssetSchema = assetInputSchema.extend({
   stock: stockSchema.default({ locationId: null, quantity: 1, spot: '' }),
+  /** Only whoever adds it will see it, not even the household's administrators. */
+  isPrivate: z.boolean().default(false),
 });
 export type CreateAsset = z.infer<typeof createAssetSchema>;
 export const updateAssetSchema = assetInputSchema.extend({ version: versionSchema });
@@ -450,6 +462,8 @@ export const assetSummarySchema = z.object({
   /** The photo that stands for the asset in lists. */
   photoId: id.nullable(),
   archived: z.boolean(),
+  /** Nobody else sees it. */
+  isPrivate: z.boolean(),
   deletedAt: isoDate.nullable(),
   version: z.number().int(),
 });
@@ -480,6 +494,8 @@ export const assetSchema = assetSummarySchema.extend({
   fields: z.record(z.string(), z.string()),
   /** Photos first, in the order they are shown. */
   files: z.array(assetFileSchema),
+  /** Whether whoever is asking added it, and so may make it private. */
+  isYours: z.boolean(),
   createdAt: isoDate,
   updatedAt: isoDate,
 });
@@ -497,22 +513,44 @@ export type AssetSort = (typeof ASSET_SORTS)[number];
 /** Stands for "has none" in the location, category and owner filters. */
 export const NONE = 'none';
 
+/** What the list of assets can be narrowed down to. Also what a saved view remembers. */
+export const assetFiltersSchema = z
+  .object({
+    q: z.string().trim().max(200),
+    view: z.enum(ASSET_VIEWS),
+    locationId: z.string().max(64),
+    /** Also what is in locations inside the chosen one. Yes, unless it says no. */
+    inside: z.boolean(),
+    categoryId: z.string().max(64),
+    statusId: id,
+    ownerId: z.string().max(64),
+    tag: z.string().max(40),
+    /** One of the household's own fields, for the three below. */
+    fieldId: id,
+    /** Part of a text or link, `true` or `false`, the ID of a choice, or `none` for an empty one. */
+    fieldIs: z.string().trim().max(200),
+    /** For numbers and dates, which can also be open at one end. */
+    fieldFrom: z.string().trim().max(20),
+    fieldTo: z.string().trim().max(20),
+    /** Only quantities at or below their minimum. */
+    low: z.boolean(),
+    /** Only what nobody else sees. */
+    isPrivate: z.boolean(),
+    /** Only what an insurance policy covers. */
+    policyId: id,
+    /** One of these, or `field:` with the ID of one of the household's own fields. */
+    sort: z.union([z.enum(ASSET_SORTS), z.templateLiteral(['field:', id])]),
+  })
+  .partial();
+export type AssetFilters = z.infer<typeof assetFiltersSchema>;
+
 const yesNo = z.enum(['true', 'false']).transform((value) => value === 'true');
-export const assetQuerySchema = z.object({
+export const assetQuerySchema = assetFiltersSchema.extend({
   q: z.string().trim().max(200).default(''),
   view: z.enum(ASSET_VIEWS).default('current'),
-  locationId: z.string().max(64).optional(),
-  /** Also what is in locations inside the chosen one. */
   inside: yesNo.default(true),
-  categoryId: z.string().max(64).optional(),
-  statusId: id.optional(),
-  ownerId: z.string().max(64).optional(),
-  tag: z.string().max(40).optional(),
-  /** Only what an insurance policy covers. */
-  policyId: id.optional(),
-  /** Only quantities at or below their minimum. */
   low: yesNo.default(false),
-  sort: z.enum(ASSET_SORTS).default('name'),
+  isPrivate: yesNo.default(false),
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -558,9 +596,101 @@ export const bulkAssetsSchema = z.object({
     z.object({ action: z.literal('restore') }),
     /** Adds assets to an insurance policy that covers only chosen ones, or takes them off it. */
     z.object({ action: z.literal('insure'), policyId: id, insured: z.boolean() }),
+    /** Hides what somebody added themselves from everybody else, or shows it to the household. */
+    z.object({ action: z.literal('privacy'), isPrivate: z.boolean() }),
   ]),
 });
 export type BulkChange = z.infer<typeof bulkAssetsSchema>['change'];
+
+// Sharing with guests ---------------------------------------------------------
+
+/** What a guest may see: one asset, or a location with everything in it. */
+export const shareInputSchema = z
+  .object({
+    /** The guest, as a member of the household. */
+    memberId: id,
+    assetId: id.nullable().default(null),
+    locationId: id.nullable().default(null),
+  })
+  .refine((share) => (share.assetId === null) !== (share.locationId === null), {
+    error: 'Choose an asset or a location',
+    path: ['assetId'],
+  });
+export type ShareInput = z.infer<typeof shareInputSchema>;
+export const shareSchema = z.object({
+  id,
+  memberId: id,
+  assetId: id.nullable(),
+  locationId: id.nullable(),
+  /** What the asset or location is called. */
+  name: z.string(),
+});
+export type Share = z.infer<typeof shareSchema>;
+
+/** Papers that help somebody use a thing. Receipts and the like stay in the household. */
+export const GUEST_FILE_KINDS = ['photo', 'manual'] as const satisfies FileKind[];
+
+export const sharedQuerySchema = z.object({
+  q: z.string().trim().max(200).default(''),
+  /** Only what is in this location, or in one inside it. */
+  locationId: id.optional(),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type SharedQuery = z.infer<typeof sharedQuerySchema>;
+
+/** What a guest sees of an asset. No prices, serial numbers, owners, notes or history. */
+export const sharedSummarySchema = z.object({
+  id,
+  name: z.string(),
+  brand: z.string(),
+  model: z.string(),
+  category: z.string().nullable(),
+  tracking: z.enum(TRACKING),
+  unit: z.string(),
+  /** Locations are named from the shared one inwards. Null for any that is not shared. */
+  places: z.array(
+    z.object({ location: z.string().nullable(), quantity: z.number().int(), spot: z.string() }),
+  ),
+  photoId: id.nullable(),
+});
+export type SharedSummary = z.infer<typeof sharedSummarySchema>;
+export const sharedAssetSchema = sharedSummarySchema.extend({
+  description: z.string(),
+  condition: z.enum(CONDITIONS).nullable(),
+  files: z.array(assetFileSchema),
+});
+export type SharedAsset = z.infer<typeof sharedAssetSchema>;
+export const sharedPageSchema = z.object({
+  assets: z.array(sharedSummarySchema),
+  total: z.number().int(),
+  /** The shared locations and everything inside them. The shared ones have no parent here. */
+  locations: z.array(z.object({ id, parentId: id.nullable(), name: z.string() })),
+});
+export type SharedPage = z.infer<typeof sharedPageSchema>;
+
+// Saved views -------------------------------------------------------------------
+
+export const savedViewInputSchema = z.object({
+  name,
+  filters: assetFiltersSchema,
+  /** Whether the others in the household see it too. */
+  shared: z.boolean().default(false),
+});
+export type SavedViewInput = z.infer<typeof savedViewInputSchema>;
+export const updateSavedViewSchema = savedViewInputSchema.extend({ version: versionSchema });
+export const savedViewSchema = z.object({
+  id,
+  name: z.string(),
+  filters: assetFiltersSchema,
+  shared: z.boolean(),
+  /** Who saved it. */
+  by: z.string(),
+  /** Whether whoever is asking may change or delete it. */
+  editable: z.boolean(),
+  version: z.number().int(),
+});
+export type SavedView = z.infer<typeof savedViewSchema>;
 
 // Related assets ---------------------------------------------------------------
 
@@ -669,6 +799,8 @@ export const importSchema = z.object({
   parentId: id.nullable().default(null),
   /** Also adds what looks the same as an asset that is there already. */
   addDuplicates: z.boolean().default(false),
+  /** Only whoever imports them will see them. */
+  isPrivate: z.boolean().default(false),
 });
 export type ImportInput = z.infer<typeof importSchema>;
 
@@ -826,6 +958,8 @@ export const ERROR_CODES = [
   'tag_taken',
   'inside_itself',
   'already_linked',
+  'not_yours',
+  'still_member',
   'last_status',
   'too_many',
   'not_a_picture',

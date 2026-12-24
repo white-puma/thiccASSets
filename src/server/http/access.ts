@@ -4,6 +4,7 @@ import type { ActiveSession, Auth, RequestInfo } from '../auth/auth.ts';
 import type { Db } from '../db/client.ts';
 import { AppError, notFound } from '../errors.ts';
 import { getRole } from '../services/households.ts';
+import type { Viewer } from '../services/visibility.ts';
 
 /**
  * Who may use a route. Every API route must declare one, or the app refuses to start:
@@ -43,6 +44,12 @@ export function currentHousehold(request: FastifyRequest): { householdId: string
   if (!request.membership) throw notFound('That household');
   return request.membership;
 }
+
+/** For everything that reads or counts assets, because some are private. */
+export const currentViewer = (request: FastifyRequest): Viewer => ({
+  householdId: currentHousehold(request).householdId,
+  userId: currentSession(request).user.id,
+});
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

@@ -3,7 +3,7 @@ import type { Role } from '../../shared/access.ts';
 import type { Household, HouseholdSettings, Me, Member } from '../../shared/schemas.ts';
 import type { SessionUser } from '../auth/auth.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { household, membership, person, user } from '../db/schema.ts';
+import { household, membership, person, savedView, share, user } from '../db/schema.ts';
 import { AppError, notFound, staleVersion } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
 import { addDefaultLists } from './lists.ts';
@@ -172,6 +172,8 @@ export function changeRole(
     if (member.role === role) return member;
     if (member.role === 'household_admin') assertAnotherAdmin(tx, householdId);
     tx.update(membership).set({ role }).where(eq(membership.id, memberId)).run();
+    // Being a guest again later starts with nothing.
+    tx.delete(share).where(eq(share.membershipId, memberId)).run();
     recordAudit(tx, {
       householdId,
       actor,
@@ -183,7 +185,10 @@ export function changeRole(
   });
 }
 
-/** Removes access. The person record stays, so past ownership and loans still make sense. */
+/**
+ * Removes access. The person record stays, so past ownership and loans still make sense. So do
+ * their private assets, which nobody sees until they come back or an administrator deletes them.
+ */
 export function removeMember(db: Db, actor: Actor, householdId: string, memberId: string): void {
   db.transaction((tx) => {
     const member = getMember(tx, householdId, memberId);
@@ -192,6 +197,15 @@ export function removeMember(db: Db, actor: Actor, householdId: string, memberId
     tx.update(person)
       .set({ userId: null })
       .where(and(eq(person.householdId, householdId), eq(person.userId, member.userId)))
+      .run();
+    tx.delete(savedView)
+      .where(
+        and(
+          eq(savedView.householdId, householdId),
+          eq(savedView.userId, member.userId),
+          eq(savedView.shared, false),
+        ),
+      )
       .run();
     recordAudit(tx, {
       householdId,

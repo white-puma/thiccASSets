@@ -100,7 +100,7 @@ export function adminRoutes(api: Api, { auth, config, db, restart }: AppDeps): v
       config: access,
       schema: { tags, querystring: pageQuerySchema, response: { 200: auditPageSchema } },
     },
-    (request) => listAudit(db, null, request.query),
+    (request) => listAudit(db, { householdId: null, userId: null }, request.query),
   );
 
   api.get(

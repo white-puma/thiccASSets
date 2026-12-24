@@ -3,17 +3,10 @@ import { Link } from '@tanstack/react-router';
 import { Package } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AssetSummary, BulkChange } from '../../shared/schemas.ts';
+import type { AssetFilters, AssetSummary, BulkChange } from '../../shared/schemas.ts';
 import { api } from '../lib/api.ts';
 import { errorText } from '../lib/form.ts';
-import {
-  ASSETS_PER_PAGE,
-  type AssetFilters,
-  type AssetPage,
-  assetsPath,
-  queries,
-  refresh,
-} from '../lib/queries.ts';
+import { ASSETS_PER_PAGE, type AssetPage, assetsPath, queries, refresh } from '../lib/queries.ts';
 import { useCatalog } from './Catalog.tsx';
 import { CategorySelect, PersonSelect, StatusSelect } from './choices.tsx';
 import { ExportDialog, type ExportSource } from './ExportDialog.tsx';

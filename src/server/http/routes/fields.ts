@@ -17,7 +17,7 @@ import {
   listTemplates,
   updateTemplate,
 } from '../../services/templates.ts';
-import { currentHousehold, currentSession } from '../access.ts';
+import { currentHousehold, currentSession, currentViewer } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
   type Api,
@@ -68,7 +68,7 @@ export function fieldRoutes(api: Api, { db }: AppDeps): void {
         response: { 200: z.array(customFieldSchema) },
       },
     },
-    (request) => listFields(db, currentHousehold(request).householdId),
+    (request) => listFields(db, currentViewer(request)),
   );
 
   api.post(

@@ -6,6 +6,7 @@ import { AppError, notFound, staleVersion } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
 import { assertLocation, byName, insideOf } from './locations.ts';
 import { isGone } from './search.ts';
+import { type Viewer, viewing, visibleTo } from './visibility.ts';
 
 type Row = typeof policy.$inferSelect;
 
@@ -39,7 +40,8 @@ function getRow(tx: Tx, householdId: string, policyId: string): Row {
 export const coveredBy = (db: Tx, householdId: string, policyId: string): SQL | undefined =>
   covers(getRow(db, householdId, policyId));
 
-function toPolicy(db: Tx, row: Row): Policy {
+/** Adds up what whoever is asking can see, so a total never hints at what is private. */
+function toPolicy(db: Tx, viewer: Viewer, row: Row): Policy {
   const value = sql`coalesce(${asset.replacementValue}, ${asset.purchasePrice}, ${asset.currentValue})`;
   const known = sql`${asset.currency} = ${row.currency} and ${value} is not null`;
   const covered = db
@@ -49,35 +51,28 @@ function toPolicy(db: Tx, row: Row): Policy {
       unvalued: sql<number>`coalesce(sum(case when ${known} then 0 else 1 end), 0)`,
     })
     .from(asset)
-    .where(and(eq(asset.householdId, row.householdId), isInsurable, covers(row)))
+    .where(and(visibleTo(viewer), isInsurable, covers(row)))
     .get();
   const { householdId: _, createdAt: __, updatedAt: ___, ...rest } = row;
   return { ...rest, covered: covered ?? { assets: 0, value: 0, unvalued: 0 } };
 }
 
-export function listPolicies(db: Tx, householdId: string, assetId?: string): Policy[] {
-  const rows = db.select().from(policy).where(eq(policy.householdId, householdId)).all();
+export function listPolicies(db: Tx, viewer: Viewer, assetId?: string): Policy[] {
+  const rows = db.select().from(policy).where(eq(policy.householdId, viewer.householdId)).all();
   const isCovered = (row: Row) =>
     db
       .select({ id: asset.id })
       .from(asset)
-      .where(
-        and(
-          eq(asset.householdId, householdId),
-          eq(asset.id, assetId ?? ''),
-          isInsurable,
-          covers(row),
-        ),
-      )
+      .where(and(visibleTo(viewer), eq(asset.id, assetId ?? ''), isInsurable, covers(row)))
       .get() !== undefined;
   return rows
     .filter((row) => !assetId || isCovered(row))
-    .map((row) => toPolicy(db, row))
+    .map((row) => toPolicy(db, viewer, row))
     .toSorted(byName);
 }
 
-export const getPolicy = (db: Tx, householdId: string, policyId: string): Policy =>
-  toPolicy(db, getRow(db, householdId, policyId));
+export const getPolicy = (db: Tx, viewer: Viewer, policyId: string): Policy =>
+  toPolicy(db, viewer, getRow(db, viewer.householdId, policyId));
 
 function prepare(tx: Tx, householdId: string, input: PolicyInput) {
   const locationId = input.covers === 'location' ? input.locationId : null;
@@ -106,7 +101,7 @@ export function createPolicy(
       .returning()
       .get();
     recordAudit(tx, { householdId, actor, action: 'policy.created', target: targetOf(row) });
-    return toPolicy(tx, row);
+    return toPolicy(tx, viewing(householdId, actor), row);
   });
 }
 
@@ -126,7 +121,7 @@ export function updatePolicy(
       .returning()
       .get();
     recordAudit(tx, { householdId, actor, action: 'policy.updated', target: targetOf(row) });
-    return toPolicy(tx, row);
+    return toPolicy(tx, viewing(householdId, actor), row);
   });
 }
 

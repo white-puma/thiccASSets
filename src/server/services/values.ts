@@ -6,6 +6,7 @@ import { household, valuation } from '../db/schema.ts';
 import { AppError, notFound } from '../errors.ts';
 import { getEditableRow, targetOf, touch } from './assets.ts';
 import { type Actor, recordAudit } from './audit.ts';
+import { viewing } from './visibility.ts';
 
 /** Today, where the household lives. */
 export function today(tx: Tx, householdId: string): string {
@@ -50,7 +51,7 @@ export function addValuation(
   input: ValuationInput,
 ): void {
   db.transaction((tx) => {
-    const row = getEditableRow(tx, householdId, assetId);
+    const row = getEditableRow(tx, viewing(householdId, actor), assetId);
     if (input.day > today(tx, householdId)) {
       throw new AppError('validation', 'That day has not come yet.', { day: 'In the future' });
     }
@@ -76,7 +77,7 @@ export function deleteValuation(
   valuationId: string,
 ): void {
   db.transaction((tx) => {
-    const row = getEditableRow(tx, householdId, assetId);
+    const row = getEditableRow(tx, viewing(householdId, actor), assetId);
     const [latest, before] = valuationsOf(tx, assetId);
     const deleted = tx
       .delete(valuation)

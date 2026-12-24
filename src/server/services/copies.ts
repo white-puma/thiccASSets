@@ -4,6 +4,7 @@ import { fold } from '../../shared/text.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { asset, notCopy } from '../db/schema.ts';
 import { getRow, summariesOf } from './assets.ts';
+import { type Viewer, visibleTo } from './visibility.ts';
 
 interface Marks {
   name: string;
@@ -28,11 +29,11 @@ const marks = {
   serialNumber: asset.serialNumber,
   barcode: asset.barcode,
 };
-const readMarks = (db: Tx, householdId: string) =>
+const readMarks = (db: Tx, viewer: Viewer) =>
   db
     .select(marks)
     .from(asset)
-    .where(and(eq(asset.householdId, householdId), isNull(asset.deletedAt)))
+    .where(and(visibleTo(viewer), isNull(asset.deletedAt)))
     .orderBy(asset.number)
     .all();
 type Marked = ReturnType<typeof readMarks>[number];
@@ -42,14 +43,14 @@ const MAX_GROUPS = 100;
 const MAX_IN_GROUP = 50;
 
 /** Groups of assets that may be the same thing, added more than once. */
-export function findCopies(db: Tx, householdId: string): Copies {
-  const all = readMarks(db, householdId);
+export function findCopies(db: Tx, viewer: Viewer): Copies {
+  const all = readMarks(db, viewer);
   const settled = new Set(
     db
       .select({ a: notCopy.assetId, b: notCopy.otherId })
       .from(notCopy)
       .innerJoin(asset, eq(asset.id, notCopy.assetId))
-      .where(eq(asset.householdId, householdId))
+      .where(visibleTo(viewer))
       .all()
       .map(({ a, b }) => `${a} ${b}`),
   );
@@ -80,7 +81,7 @@ export function findCopies(db: Tx, householdId: string): Copies {
   const summaries = new Map(
     summariesOf(
       db,
-      householdId,
+      viewer,
       groups.flatMap((group) => group.ids),
     ).map((summary) => [summary.id, summary]),
   );
@@ -91,10 +92,10 @@ export function findCopies(db: Tx, householdId: string): Copies {
 }
 
 /** Remembers that these are different things, so that nobody is asked about them again. */
-export function keepApart(db: Db, householdId: string, ids: string[]): void {
+export function keepApart(db: Db, viewer: Viewer, ids: string[]): void {
   db.transaction((tx) => {
     const sorted = [...new Set(ids)].toSorted();
-    for (const id of sorted) getRow(tx, householdId, id);
+    for (const id of sorted) getRow(tx, viewer, id);
     const pairs = sorted.flatMap((assetId, i) =>
       sorted.slice(i + 1).map((otherId) => ({ assetId, otherId })),
     );
@@ -103,18 +104,18 @@ export function keepApart(db: Db, householdId: string, ids: string[]): void {
 }
 
 /** What is there already and looks like something that somebody is about to add. */
-export function findSimilar(db: Tx, householdId: string, query: SimilarQuery): AssetSummary[] {
+export function findSimilar(db: Tx, viewer: Viewer, query: SimilarQuery): AssetSummary[] {
   if (!query.name && !query.serialNumber) return [];
   const serial = fold(query.serialNumber);
   const make = makeOf(query);
-  const found = readMarks(db, householdId).filter(
+  const found = readMarks(db, viewer).filter(
     (row) =>
       (serial && fold(row.serialNumber) === serial) ||
       (query.name && makeOf(row) === make && !differ(row, query)),
   );
   return summariesOf(
     db,
-    householdId,
+    viewer,
     found.slice(0, 3).map((row) => row.id),
   );
 }

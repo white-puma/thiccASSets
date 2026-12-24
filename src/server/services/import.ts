@@ -31,6 +31,7 @@ import { addCategory, listCategories, listStatuses, tagIds } from './lists.ts';
 import { addLocation, assertLocation, listLocations } from './locations.ts';
 import { type Found, NameTree, type Node, type Unusable } from './names.ts';
 import { addPerson, listPeople } from './people.ts';
+import { canSee, type Viewer, viewing } from './visibility.ts';
 
 /*
  * Adding assets from a spreadsheet. The browser reads the file and says what each column holds.
@@ -62,11 +63,11 @@ const INSIDE: Partial<Record<LocationType, LocationType>> = {
 };
 
 /** Finds everything that rows mention by name. */
-function openLists(tx: Tx, householdId: string, { addMissing, parentId }: ImportInput) {
-  const people = new Map(listPeople(tx, householdId).map((p) => [fold(p.name), p.id]));
-  const statuses = new Map(listStatuses(tx, householdId).map((s) => [fold(s.name), s.id]));
+function openLists(tx: Tx, viewer: Viewer, { addMissing, parentId }: ImportInput) {
+  const people = new Map(listPeople(tx, viewer.householdId).map((p) => [fold(p.name), p.id]));
+  const statuses = new Map(listStatuses(tx, viewer).map((s) => [fold(s.name), s.id]));
   const newPeople: { id: string; name: string }[] = [];
-  const known = listLocations(tx, householdId);
+  const known = listLocations(tx, viewer);
   const inside = known.find((location) => location.id === parentId);
   const locations = new NameTree<PlannedLocation>(
     known,
@@ -86,7 +87,7 @@ function openLists(tx: Tx, householdId: string, { addMissing, parentId }: Import
       : null,
   );
   const categories = new NameTree<Node>(
-    listCategories(tx, householdId),
+    listCategories(tx, viewer),
     2,
     addMissing ? (name, parent) => ({ id: newId(), name, parentId: parent?.id ?? null }) : null,
   );
@@ -111,9 +112,10 @@ function openLists(tx: Tx, householdId: string, { addMissing, parentId }: Import
 const keyOf = (...parts: string[]) => fold(parts.join('\n'));
 
 /** Recognises things that are there already, so that importing a file twice does no harm. */
-function openAssets(tx: Tx, householdId: string) {
-  const rows = tx.select().from(asset).where(eq(asset.householdId, householdId)).all();
-  const current = rows.filter((row) => row.deletedAt === null);
+function openAssets(tx: Tx, viewer: Viewer) {
+  const rows = tx.select().from(asset).where(eq(asset.householdId, viewer.householdId)).all();
+  // Somebody else's private assets only take up their numbers and tags.
+  const current = rows.filter((row) => row.deletedAt === null && canSee(viewer, row));
   const bySerial = new Map(
     current.filter((row) => row.serialNumber).map((row) => [fold(row.serialNumber), row]),
   );
@@ -272,17 +274,18 @@ function groupRows(columns: ImportInput['columns'], rows: ImportInput['rows']) {
   return groups.map((group, index) => ({ group, main: mains.get(group) ?? index }));
 }
 
-function plan(tx: Tx, householdId: string, input: ImportInput) {
+function plan(tx: Tx, viewer: Viewer, input: ImportInput) {
+  const { householdId } = viewer;
   const settings = tx.select().from(household).where(eq(household.id, householdId)).get();
   if (!settings) throw notFound('That household');
   assertLocation(tx, householdId, input.parentId, 'parentId');
   const { columns } = input;
   assertColumns(columns);
 
-  const lists = openLists(tx, householdId, input);
+  const lists = openLists(tx, viewer, input);
   const { locations, categories, findPerson, findStatus, firstStatus } = lists;
-  const { numbers, assetTags, findSame } = openAssets(tx, householdId);
-  const fields = listFields(tx, householdId);
+  const { numbers, assetTags, findSame } = openAssets(tx, viewer);
+  const fields = listFields(tx, viewer);
 
   const dates = new Set<string>(['purchaseDate', 'warrantyUntil', 'disposedOn']);
   for (const field of fields) if (field.type === 'date') dates.add(`fields.${field.id}`);
@@ -426,6 +429,7 @@ function plan(tx: Tx, householdId: string, input: ImportInput) {
         }),
       ),
       stock: place,
+      isPrivate: input.isPrivate,
       notes: '',
     };
     const number = row.read('number', (cell) => {
@@ -467,8 +471,8 @@ function plan(tx: Tx, householdId: string, input: ImportInput) {
 // Checking and importing -----------------------------------------------------
 
 /** Says what an import would do, and changes nothing. */
-export function checkImport(db: Tx, householdId: string, input: ImportInput): ImportReport {
-  const { rows, planned, newPeople, categories, locations } = plan(db, householdId, input);
+export function checkImport(db: Tx, viewer: Viewer, input: ImportInput): ImportReport {
+  const { rows, planned, newPeople, categories, locations } = plan(db, viewer, input);
   return {
     rows,
     assets: planned.length,
@@ -486,7 +490,11 @@ export function importAssets(
   input: ImportInput,
 ): { assets: number } {
   return db.transaction((tx) => {
-    const { planned, newPeople, categories, locations } = plan(tx, householdId, input);
+    const { planned, newPeople, categories, locations } = plan(
+      tx,
+      viewing(householdId, actor),
+      input,
+    );
     if (planned.length === 0) return { assets: 0 };
     for (const location of locations.added) {
       addLocation(tx, actor, householdId, { ...location, description: '' });
@@ -511,7 +519,8 @@ export function importAssets(
       }
     }
     const detail = { count: planned.length };
-    recordAudit(tx, { householdId, actor, action: 'assets.imported', detail });
+    const privateTo = input.isPrivate ? actor.id : null;
+    recordAudit(tx, { householdId, actor, action: 'assets.imported', detail, privateTo });
     return { assets: planned.length };
   });
 }

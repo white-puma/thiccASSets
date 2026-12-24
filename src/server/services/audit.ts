@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AuditEntry } from '../../shared/schemas.ts';
 import type { SessionUser } from '../auth/auth.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -12,8 +12,11 @@ interface AuditInput {
   householdId: string | null;
   actor: Actor;
   action: string;
-  target?: { type: string; id: string; name: string };
+  /** With `privateTo`, only that account can read the line. */
+  target?: { type: string; id: string; name: string; privateTo?: string | null };
   detail?: Record<string, unknown>;
+  /** For a line about something private that has no target. */
+  privateTo?: string | null;
 }
 
 /** Call inside the same transaction as the change, so neither can exist without the other. */
@@ -28,22 +31,26 @@ export function recordAudit(tx: Tx, input: AuditInput): void {
       targetId: input.target?.id ?? null,
       targetName: input.target?.name ?? null,
       detail: input.detail ?? {},
+      privateTo: input.privateTo ?? input.target?.privateTo ?? null,
     })
     .run();
 }
 
+/** `reader` is who asks, because some lines are about something private. */
 export function listAudit(
   db: Db,
-  householdId: string | null,
+  reader: { householdId: string | null; userId: string | null },
   page: { before?: string | undefined; limit: number },
   /** Only what happened to this one record. */
   targetId?: string,
 ): { entries: AuditEntry[]; nextBefore: string | null } {
+  const { householdId, userId } = reader;
   const rows = db
     .select()
     .from(auditLog)
     .where(
       and(
+        or(isNull(auditLog.privateTo), userId ? eq(auditLog.privateTo, userId) : undefined),
         householdId === null ? isNull(auditLog.householdId) : eq(auditLog.householdId, householdId),
         targetId ? eq(auditLog.targetId, targetId) : undefined,
         page.before ? lt(auditLog.id, page.before) : undefined,

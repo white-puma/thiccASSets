@@ -21,6 +21,7 @@ import {
 import { AppError, notFound, staleVersion, unknownReference } from '../errors.ts';
 import { type Actor, recordAudit } from './audit.ts';
 import { byName } from './locations.ts';
+import { nobody, type Viewer, viewing, visibleTo } from './visibility.ts';
 
 /*
  * The lists that assets choose from: categories, statuses and tags. Every household starts with
@@ -76,17 +77,13 @@ export function addMissingLists(db: Db): void {
   });
 }
 
-/** How many assets use each value of a column, leaving out the trash. */
-function usage(
-  tx: Tx,
-  householdId: string,
-  column: typeof asset.categoryId | typeof asset.statusId,
-) {
+/** How many assets somebody can see with each value of a column, leaving out the trash. */
+function usage(tx: Tx, viewer: Viewer, column: typeof asset.categoryId | typeof asset.statusId) {
   return new Map(
     tx
       .select({ id: column, n: count() })
       .from(asset)
-      .where(and(eq(asset.householdId, householdId), isNull(asset.deletedAt)))
+      .where(and(visibleTo(viewer), isNull(asset.deletedAt)))
       .groupBy(column)
       .all()
       .map(({ id, n }) => [id, n]),
@@ -95,12 +92,12 @@ function usage(
 
 // Categories -----------------------------------------------------------------
 
-export function listCategories(db: Tx, householdId: string): Category[] {
-  const counts = usage(db, householdId, asset.categoryId);
+export function listCategories(db: Tx, viewer: Viewer): Category[] {
+  const counts = usage(db, viewer, asset.categoryId);
   return db
     .select()
     .from(category)
-    .where(eq(category.householdId, householdId))
+    .where(eq(category.householdId, viewer.householdId))
     .all()
     .map(({ id, parentId, name, version }) => ({
       id,
@@ -112,8 +109,8 @@ export function listCategories(db: Tx, householdId: string): Category[] {
     .toSorted(byName);
 }
 
-function getCategory(tx: Tx, householdId: string, categoryId: string): Category {
-  const found = listCategories(tx, householdId).find((c) => c.id === categoryId);
+function getCategory(tx: Tx, viewer: Viewer, categoryId: string): Category {
+  const found = listCategories(tx, viewer).find((c) => c.id === categoryId);
   if (!found) throw notFound('That category');
   return found;
 }
@@ -121,7 +118,7 @@ function getCategory(tx: Tx, householdId: string, categoryId: string): Category 
 /** A parent has to be a category of this household that is not a subcategory itself. */
 function assertParent(tx: Tx, householdId: string, parentId: string | null, own?: string): void {
   if (parentId === null) return;
-  const all = listCategories(tx, householdId);
+  const all = listCategories(tx, nobody(householdId));
   const parent = all.find((c) => c.id === parentId);
   if (!parent || parent.parentId !== null) throw unknownReference('parentId');
   if (own && (parentId === own || all.some((c) => c.parentId === own))) {
@@ -155,7 +152,7 @@ export function addCategory(
     .get();
   const target = { type: 'category', id, name };
   recordAudit(tx, { householdId, actor, action: 'category.created', target });
-  return getCategory(tx, householdId, id);
+  return getCategory(tx, viewing(householdId, actor), id);
 }
 
 export function updateCategory(
@@ -166,7 +163,7 @@ export function updateCategory(
   input: CategoryInput & { version: number },
 ): Category {
   return db.transaction((tx) => {
-    const before = getCategory(tx, householdId, categoryId);
+    const before = getCategory(tx, viewing(householdId, actor), categoryId);
     if (before.version !== input.version) throw staleVersion();
     if (input.parentId !== before.parentId) {
       assertParent(tx, householdId, input.parentId, categoryId);
@@ -177,7 +174,7 @@ export function updateCategory(
       .run();
     const target = { type: 'category', id: categoryId, name: input.name };
     recordAudit(tx, { householdId, actor, action: 'category.updated', target });
-    return getCategory(tx, householdId, categoryId);
+    return getCategory(tx, viewing(householdId, actor), categoryId);
   });
 }
 
@@ -189,7 +186,7 @@ export function deleteCategory(
   categoryId: string,
 ): void {
   db.transaction((tx) => {
-    const { parentId, name } = getCategory(tx, householdId, categoryId);
+    const { parentId, name } = getCategory(tx, viewing(householdId, actor), categoryId);
     tx.update(asset).set({ categoryId: parentId }).where(eq(asset.categoryId, categoryId)).run();
     tx.update(category).set({ parentId: null }).where(eq(category.parentId, categoryId)).run();
     if (parentId) {
@@ -212,12 +209,12 @@ export function deleteCategory(
 
 // Statuses -------------------------------------------------------------------
 
-export function listStatuses(db: Tx, householdId: string): AssetStatus[] {
-  const counts = usage(db, householdId, asset.statusId);
+export function listStatuses(db: Tx, viewer: Viewer): AssetStatus[] {
+  const counts = usage(db, viewer, asset.statusId);
   return db
     .select()
     .from(status)
-    .where(eq(status.householdId, householdId))
+    .where(eq(status.householdId, viewer.householdId))
     .orderBy(asc(status.position), asc(status.id))
     .all()
     .map(({ id, name, isGone, version }) => ({
@@ -229,8 +226,8 @@ export function listStatuses(db: Tx, householdId: string): AssetStatus[] {
     }));
 }
 
-function getStatus(tx: Tx, householdId: string, statusId: string): AssetStatus {
-  const found = listStatuses(tx, householdId).find((s) => s.id === statusId);
+function getStatus(tx: Tx, viewer: Viewer, statusId: string): AssetStatus {
+  const found = listStatuses(tx, viewer).find((s) => s.id === statusId);
   if (!found) throw notFound('That status');
   return found;
 }
@@ -254,7 +251,7 @@ export function createStatus(
       .get();
     const target = { type: 'status', id, name };
     recordAudit(tx, { householdId, actor, action: 'status.created', target });
-    return getStatus(tx, householdId, id);
+    return getStatus(tx, viewing(householdId, actor), id);
   });
 }
 
@@ -266,7 +263,7 @@ export function updateStatus(
   input: StatusInput & { version: number },
 ): AssetStatus {
   return db.transaction((tx) => {
-    const before = getStatus(tx, householdId, statusId);
+    const before = getStatus(tx, viewing(householdId, actor), statusId);
     if (before.version !== input.version) throw staleVersion();
     tx.update(status)
       .set({ ...input, version: input.version + 1 })
@@ -274,7 +271,7 @@ export function updateStatus(
       .run();
     const target = { type: 'status', id: statusId, name: input.name };
     recordAudit(tx, { householdId, actor, action: 'status.updated', target });
-    return getStatus(tx, householdId, statusId);
+    return getStatus(tx, viewing(householdId, actor), statusId);
   });
 }
 
@@ -287,8 +284,8 @@ export function deleteStatus(
   replaceWith?: string,
 ): void {
   db.transaction((tx) => {
-    const { name } = getStatus(tx, householdId, statusId);
-    const others = listStatuses(tx, householdId).filter((s) => s.id !== statusId);
+    const { name } = getStatus(tx, viewing(householdId, actor), statusId);
+    const others = listStatuses(tx, nobody(householdId)).filter((s) => s.id !== statusId);
     if (others.length === 0) {
       throw new AppError('last_status', 'A household needs at least one status.');
     }
@@ -330,13 +327,18 @@ export function setOrder(
 
 // Tags -----------------------------------------------------------------------
 
-export function listTags(db: Tx, householdId: string): Tag[] {
+/** A tag that is only on somebody else's private assets does not show, whatever it says. */
+export function listTags(db: Tx, viewer: Viewer): Tag[] {
   return db
-    .select({ id: tag.id, name: tag.name, assetCount: count(asset.id) })
+    .select({
+      id: tag.id,
+      name: tag.name,
+      assetCount: sql<number>`count(case when ${asset.deletedAt} is null then 1 end)`,
+    })
     .from(tag)
-    .leftJoin(tagging, eq(tagging.tagId, tag.id))
-    .leftJoin(asset, and(eq(asset.id, tagging.assetId), isNull(asset.deletedAt)))
-    .where(eq(tag.householdId, householdId))
+    .innerJoin(tagging, eq(tagging.tagId, tag.id))
+    .innerJoin(asset, eq(asset.id, tagging.assetId))
+    .where(visibleTo(viewer))
     .groupBy(tag.id)
     .all()
     .toSorted(byName);

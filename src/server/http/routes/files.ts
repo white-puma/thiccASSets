@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import type { FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
@@ -9,7 +10,8 @@ import {
 } from '../../../shared/schemas.ts';
 import { AppError } from '../../errors.ts';
 import { addFile, deleteFile, openFile, putFirst, updateFile } from '../../services/files.ts';
-import { currentHousehold, currentSession } from '../access.ts';
+import { visibleTo } from '../../services/visibility.ts';
+import { currentHousehold, currentSession, currentViewer } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import {
   type Api,
@@ -23,8 +25,33 @@ const read = { access: { household: 'assets.read' } } as const;
 const write = { access: { household: 'assets.write' } } as const;
 const tags = ['Photos and documents'];
 
+/** One page of a list asks for fifty small pictures. */
+export const FILES_LIMIT = { max: 3000, timeWindow: '1 minute' } as const;
+
 /** Shown in the browser. Anything else is saved, so that no upload can act as a page here. */
 const SHOWN = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+
+/** The same for whoever is asking, after somebody else has decided that they may have it. */
+export function sendFile(
+  reply: FastifyReply,
+  file: Awaited<ReturnType<typeof openFile>>,
+  download: boolean,
+) {
+  const shown = SHOWN.includes(file.mediaType) && !download;
+  const name = encodeURIComponent(file.name).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16)}`,
+  );
+  return (
+    reply
+      .type(shown ? file.mediaType : 'application/octet-stream')
+      .header('content-length', file.sizeBytes)
+      .header('content-disposition', `${shown ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`)
+      // What is at this address never changes. "private" keeps it out of shared caches.
+      .header('cache-control', 'private, max-age=31536000, immutable')
+      .send(file.stream)
+  );
+}
 
 export function fileRoutes(api: Api, deps: AppDeps): void {
   const { db } = deps;
@@ -101,7 +128,7 @@ export function fileRoutes(api: Api, deps: AppDeps): void {
     },
     async (request, reply) => {
       const { assetId, fileId } = request.params;
-      putFirst(db, currentHousehold(request).householdId, assetId, fileId);
+      putFirst(db, currentViewer(request), assetId, fileId);
       return reply.status(204).send(null);
     },
   );
@@ -123,8 +150,7 @@ export function fileRoutes(api: Api, deps: AppDeps): void {
   api.get(
     `${base}/files/:fileId/:size`,
     {
-      // One page of a list asks for fifty small pictures.
-      config: { ...read, rateLimit: { max: 3000, timeWindow: '1 minute' } },
+      config: { ...read, rateLimit: FILES_LIMIT },
       schema: {
         tags,
         summary: 'A photo or document: `thumb`, `view` or the `full` file',
@@ -134,24 +160,8 @@ export function fileRoutes(api: Api, deps: AppDeps): void {
     },
     async (request, reply) => {
       const { fileId, size } = request.params;
-      const file = await openFile(deps, currentHousehold(request).householdId, fileId, size);
-      const shown = SHOWN.includes(file.mediaType) && !request.query.download;
-      const name = encodeURIComponent(file.name).replace(
-        /['()*]/g,
-        (c) => `%${c.charCodeAt(0).toString(16)}`,
-      );
-      return (
-        reply
-          .type(shown ? file.mediaType : 'application/octet-stream')
-          .header('content-length', file.sizeBytes)
-          .header(
-            'content-disposition',
-            `${shown ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`,
-          )
-          // What is at this address never changes. "private" keeps it out of shared caches.
-          .header('cache-control', 'private, max-age=31536000, immutable')
-          .send(file.stream)
-      );
+      const file = await openFile(deps, visibleTo(currentViewer(request)), fileId, size);
+      return sendFile(reply, file, request.query.download);
     },
   );
 }
