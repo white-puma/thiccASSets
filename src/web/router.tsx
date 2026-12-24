@@ -140,22 +140,22 @@ const copies = createRoute({
 });
 const insurance = createRoute({
   getParentRoute: () => catalog,
-  path: '/insurance',
+  path: '/assets/insurance',
   component: InsurancePage,
 });
 const newPolicy = createRoute({
   getParentRoute: () => catalog,
-  path: '/insurance/new',
+  path: '/assets/insurance/new',
   component: NewPolicyPage,
 });
 const policy = createRoute({
   getParentRoute: () => catalog,
-  path: '/insurance/$policyId',
+  path: '/assets/insurance/$policyId',
   component: PolicyPage,
 });
 const editPolicy = createRoute({
   getParentRoute: () => catalog,
-  path: '/insurance/$policyId/edit',
+  path: '/assets/insurance/$policyId/edit',
   component: EditPolicyPage,
 });
 const asset = createRoute({

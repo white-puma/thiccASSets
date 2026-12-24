@@ -38,8 +38,8 @@ import { useForm } from '../lib/form.ts';
 import { queries, refresh } from '../lib/queries.ts';
 import { currencies } from '../lib/regional.ts';
 
-const policyRoute = getRouteApi('/inside/catalog/insurance/$policyId');
-const editRoute = getRouteApi('/inside/catalog/insurance/$policyId/edit');
+const policyRoute = getRouteApi('/inside/catalog/assets/insurance/$policyId');
+const editRoute = getRouteApi('/inside/catalog/assets/insurance/$policyId/edit');
 
 /** How much more it would cost to replace everything than the policy pays. */
 const missing = ({ sumInsured, covered }: Policy) =>
@@ -73,7 +73,7 @@ export function InsurancePage() {
   const describe = useCovers();
   const policies = useQuery(queries.policies(household.id));
   const add = can('assets.write') && (
-    <Link to="/insurance/new" className={buttonClass()}>
+    <Link to="/assets/insurance/new" className={buttonClass()}>
       <Plus aria-hidden className="size-5" />
       {t('insurance.add')}
     </Link>
@@ -103,7 +103,7 @@ export function InsurancePage() {
               <div className="grid min-w-0 gap-0.5">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Link
-                    to="/insurance/$policyId"
+                    to="/assets/insurance/$policyId"
                     params={{ policyId: policy.id }}
                     className="font-semibold wrap-anywhere after:absolute after:inset-0"
                   >
@@ -152,7 +152,7 @@ function WithPolicy({
     return (
       <>
         <PageTitle title={t('insurance.notFound')} />
-        <Link to="/insurance" className={buttonClass()}>
+        <Link to="/assets/insurance" className={buttonClass()}>
           {t('insurance.title')}
         </Link>
       </>
@@ -194,7 +194,7 @@ function PolicyView({ policy }: { policy: Policy }) {
       danger: true,
       run: async () => {
         await api.delete(`/households/${household.id}/insurance/${id}`);
-        await navigate({ to: '/insurance' });
+        await navigate({ to: '/assets/insurance' });
         await refresh(['household', household.id]);
         toast(t('insurance.deleted', { name }));
       },
@@ -205,7 +205,7 @@ function PolicyView({ policy }: { policy: Policy }) {
         {editable && (
           <div className="flex gap-2">
             <Link
-              to="/insurance/$policyId/edit"
+              to="/assets/insurance/$policyId/edit"
               params={{ policyId: id }}
               className={buttonClass()}
             >
@@ -368,7 +368,7 @@ function PolicyForm({ editing }: { editing: Policy | null }) {
         ? await api.put<Policy>(`${path}/${editing.id}`, { ...values, version: editing.version })
         : await api.post<Policy>(path, values);
       toast(editing ? t('app.saved') : t('insurance.added', { name: saved.name }));
-      await navigate({ to: '/insurance/$policyId', params: { policyId: saved.id } });
+      await navigate({ to: '/assets/insurance/$policyId', params: { policyId: saved.id } });
       await refresh(['household', household.id]);
     },
   });

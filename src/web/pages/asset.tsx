@@ -632,7 +632,7 @@ function Details({ asset, editable }: { asset: Asset; editable: boolean }) {
         {policies.data.map((policy) => (
           <Link
             key={policy.id}
-            to="/insurance/$policyId"
+            to="/assets/insurance/$policyId"
             params={{ policyId: policy.id }}
             className="text-brand-ink underline"
           >

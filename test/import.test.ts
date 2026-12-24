@@ -419,3 +419,27 @@ test('thousands of rows are added in one go', async () => {
   expect(page.assets).toHaveLength(200);
   expect(page.assets[0]).toMatchObject({ name: 'Thing 0', tags: ['all', 'tag 0'] });
 });
+
+test('a column can say how things lose value, and what they are worth', async () => {
+  const { sheet, check, add, all } = await withHousehold();
+  const columns = { Name: 'name', Loses: 'depreciation', Worth: 'currentValue' };
+  const rows = [
+    ['Laptop', 'Over 5 years, down to $1,200.00', null],
+    ['Car', '15% a year, down to 500', 12_000],
+    ['Phone', 0.3, null],
+    ['Chair', 'a bit', null],
+  ];
+  const report = await check(sheet(columns, rows));
+  expect(reasons(report, 3)).toEqual(['1 unreadable']);
+  await add(sheet(columns, rows));
+  expect(await all()).toMatchObject([
+    { depreciation: { method: 'straight', years: 5, residual: 120_000 }, valuations: [] },
+    {
+      depreciation: { method: 'declining', rate: 15, residual: 50_000 },
+      currentValue: 1_200_000,
+      valuations: [{ amount: 1_200_000 }],
+    },
+    { depreciation: { method: 'declining', rate: 30, residual: 0 } },
+    { depreciation: null, notes: 'Loses: a bit' },
+  ]);
+});

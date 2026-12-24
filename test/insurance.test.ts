@@ -15,7 +15,11 @@ test('a policy covers everything, one location, or what somebody chose', async (
   await add('Desk', { ...at(office), currentValue: 7000 });
   const statuses = await get('/statuses');
   const sold = statuses.find((s: { isGone: boolean }) => s.isGone).id;
-  await add('Sold bike', { ...at(garage), statusId: sold, replacementValue: 1_000_000 });
+  const bike = await add('Sold bike', {
+    ...at(garage),
+    statusId: sold,
+    replacementValue: 1_000_000,
+  });
   // Lent out, but it belongs at home.
   await send('post', `/assets/${drill.id}/move`, { to: office, makeHome: false });
 
@@ -50,6 +54,7 @@ test('a policy covers everything, one location, or what somebody chose', async (
     (await get(`/insurance?assetId=${id}`)).map((policy: Policy) => policy.name);
   expect(await covering(tv.id)).toEqual(['Contents', 'House', 'Valuables']);
   expect(await covering(drill.id)).toEqual(['Contents', 'House']);
+  expect(await covering(bike.id)).toEqual([]);
   const found = async (policy: Policy) =>
     (await get(`/assets?policyId=${policy.id}`)).assets.map((a: AssetSummary) => a.name);
   expect(await found(house)).toEqual(['Chair', 'Drill', 'Radio', 'TV']);

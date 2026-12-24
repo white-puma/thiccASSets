@@ -100,6 +100,27 @@ test('moving something can take along what belongs to it', async () => {
   });
 });
 
+test('putting something back leaves what belongs where it was', async () => {
+  const { add, send, get, place } = await openHousehold();
+  const [study, attic] = [await place('Study'), await place('Attic')];
+  const lives = (id: string) => ({ homeLocationId: id, stock: { locationId: id } });
+  const laptop = await add('Laptop', lives(study));
+  const charger = await add('Charger', lives(study));
+  const screen = await add('Screen', lives(attic));
+  for (const { id } of [charger, screen]) {
+    await send('post', `/assets/${laptop.id}/links`, { assetId: id, kind: 'accessory' });
+  }
+  const where = async (id: string) => (await get(`/assets/${id}`)).stock[0].locationId;
+  const move = (to: string) =>
+    send('post', `/assets/${laptop.id}/move`, { to, makeHome: false, together: true });
+  await move(attic);
+  expect(await where(charger.id)).toBe(attic);
+  await move(study);
+  expect(await where(charger.id)).toBe(study);
+  // The laptop only visited the screen.
+  expect(await where(screen.id)).toBe(attic);
+});
+
 test('things that were added twice are found, and told apart once', async () => {
   const { admin, base, add, send, get } = await openHousehold();
   const saw = { name: 'Saw', brand: 'Bosch', model: 'GKS 18' };

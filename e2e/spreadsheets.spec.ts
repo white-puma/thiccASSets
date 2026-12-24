@@ -115,6 +115,7 @@ test('what is exported can be imported again, and is the same', async ({ page })
     purchaseDate: '2025-03-09',
     purchasePrice: 129_950,
     currentValue: 5,
+    depreciation: { method: 'declining', rate: 12.5, residual: 1000 },
     currency: 'JPY',
     warrantyUntil: '2027-01-31',
     notes: '+61 is not a sum',
@@ -145,8 +146,9 @@ test('what is exported can be imported again, and is the same', async ({ page })
 
   const same = async () =>
     [...(await everything(page)), ...(await everything(page, 'view=archived'))].map(
-      ({ id, version, createdAt, updatedAt, stock, ...rest }) => ({
+      ({ id, version, createdAt, updatedAt, stock, valuations, ...rest }) => ({
         ...rest,
+        values: (valuations as { amount: number }[]).map(({ amount }) => amount),
         // In which order the locations of something come does not matter.
         stock: (stock as { quantity: number }[]).toSorted((a, b) => a.quantity - b.quantity),
       }),

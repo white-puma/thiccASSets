@@ -9,6 +9,9 @@ import { isGone } from './search.ts';
 
 type Row = typeof policy.$inferSelect;
 
+/** Nobody insures what they sold, archived or threw away. */
+const isInsurable = and(isNull(asset.deletedAt), isNull(asset.archivedAt), not(isGone));
+
 /** Which assets a policy covers. */
 function covers({ id, covers, locationId }: Row): SQL | undefined {
   if (covers === 'everything') return undefined;
@@ -46,15 +49,7 @@ function toPolicy(db: Tx, row: Row): Policy {
       unvalued: sql<number>`coalesce(sum(case when ${known} then 0 else 1 end), 0)`,
     })
     .from(asset)
-    .where(
-      and(
-        eq(asset.householdId, row.householdId),
-        isNull(asset.deletedAt),
-        isNull(asset.archivedAt),
-        not(isGone),
-        covers(row),
-      ),
-    )
+    .where(and(eq(asset.householdId, row.householdId), isInsurable, covers(row)))
     .get();
   const { householdId: _, createdAt: __, updatedAt: ___, ...rest } = row;
   return { ...rest, covered: covered ?? { assets: 0, value: 0, unvalued: 0 } };
@@ -66,7 +61,14 @@ export function listPolicies(db: Tx, householdId: string, assetId?: string): Pol
     db
       .select({ id: asset.id })
       .from(asset)
-      .where(and(eq(asset.householdId, householdId), eq(asset.id, assetId ?? ''), covers(row)))
+      .where(
+        and(
+          eq(asset.householdId, householdId),
+          eq(asset.id, assetId ?? ''),
+          isInsurable,
+          covers(row),
+        ),
+      )
       .get() !== undefined;
   return rows
     .filter((row) => !assetId || isCovered(row))
