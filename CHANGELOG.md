@@ -16,7 +16,9 @@ What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/
 - Search in every detail and in the names of locations, owners and tags, with filters and sorting
 - Moving, archiving or changing many assets at once
 - A trash that keeps assets for 30 days
-- Categories and statuses you can change to suit your home
+- Categories and statuses you can change to suit your home, with the statuses in the order you like
+- Your own fields, such as a number plate or a battery type: text, numbers with a unit, dates, yes or no, choices and web addresses, for every asset or only some categories
+- Templates that fill in a new asset, made from scratch or from an asset you have
 - Photos of an asset, several at a time or straight from a phone's camera, with a viewer you can swipe through. iPhone photos are converted, and the place where a photo was taken is removed
 - Receipts, manuals, warranties and any other file kept with an asset
 - A page under **Server → Storage** that shows what takes room

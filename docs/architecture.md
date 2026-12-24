@@ -61,32 +61,34 @@ config: {
 
 The permission tests read the list of routes from the running app, so a new route is tested without anybody remembering to add it.
 
-| Role          | Now                                                                                       | Later                             |
-| ------------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
-| Administrator | Everything in the household, including members, settings, activity and emptying the trash |                                   |
-| Member        | Manage assets, locations, categories, statuses and the list of people. See members        | Manage loans and tasks            |
-| Read only     | See all of that, and change nothing                                                       |                                   |
-| Guest         | See the household's name                                                                  | See only what is shared with them |
+| Role          | Now                                                                                                   | Later                             |
+| ------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Administrator | Everything in the household, including members, settings, activity and emptying the trash             |                                   |
+| Member        | Manage assets, locations, categories, statuses, fields, templates and the list of people. See members | Manage loans and tasks            |
+| Read only     | See all of that, and change nothing                                                                   |                                   |
+| Guest         | See the household's name                                                                              | See only what is shared with them |
 
 ## Data
 
 IDs are UUIDv7, so they sort by time and reveal nothing about how many records exist. Times are stored in UTC and shown in the household's time zone.
 
-| Table                                        | What it holds                                                                                                                      |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `user`, `account`, `session`, `verification` | Accounts, password hashes and sessions                                                                                             |
-| `password_reset`, `invitation`               | One-time links. Only a hash of the link is stored                                                                                  |
-| `household`, `membership`                    | Households, and each person's role in them                                                                                         |
-| `person`                                     | Anybody who owns, borrows or looks after something, with or without an account                                                     |
-| `location`                                   | The tree of locations. Each one says what kind it is and what it is inside                                                         |
-| `asset`                                      | One item, or a number of the same thing                                                                                            |
-| `stock`                                      | [Where each asset is](decisions/0008-where-assets-are.md), and how many are there                                                  |
-| `co_owner`, `tag`, `tagging`                 | Who else owns an asset, and its tags                                                                                               |
-| `category`, `status`                         | Lists each household can change. A status can mean that something is gone                                                          |
-| `asset_file`                                 | The name, kind and size of each [photo and document](decisions/0009-photos-and-documents.md). The files themselves are in `files/` |
-| `audit_log`                                  | Who changed what, and when. Also the history of each asset                                                                         |
-| `job`                                        | When each scheduled job runs next, and how the last run went                                                                       |
-| `schema_migration`                           | Which migrations have run                                                                                                          |
+| Table                                           | What it holds                                                                                                                      |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `user`, `account`, `session`, `verification`    | Accounts, password hashes and sessions                                                                                             |
+| `password_reset`, `invitation`                  | One-time links. Only a hash of the link is stored                                                                                  |
+| `household`, `membership`                       | Households, and each person's role in them                                                                                         |
+| `person`                                        | Anybody who owns, borrows or looks after something, with or without an account                                                     |
+| `location`                                      | The tree of locations. Each one says what kind it is and what it is inside                                                         |
+| `asset`                                         | One item, or a number of the same thing                                                                                            |
+| `stock`                                         | [Where each asset is](decisions/0008-where-assets-are.md), and how many are there                                                  |
+| `co_owner`, `tag`, `tagging`                    | Who else owns an asset, and its tags                                                                                               |
+| `category`, `status`                            | Lists each household can change. A status can mean that something is gone                                                          |
+| `custom_field`, `field_category`, `field_value` | [Fields a household added](decisions/0010-fields-and-templates.md), the categories they are for, and what each asset has in them   |
+| `template`                                      | What a new asset can start with                                                                                                    |
+| `asset_file`                                    | The name, kind and size of each [photo and document](decisions/0009-photos-and-documents.md). The files themselves are in `files/` |
+| `audit_log`                                     | Who changed what, and when. Also the history of each asset                                                                         |
+| `job`                                           | When each scheduled job runs next, and how the last run went                                                                       |
+| `schema_migration`                              | Which migrations have run                                                                                                          |
 
 Prices are whole numbers of the smallest unit, such as cents, and each asset has its own currency.
 

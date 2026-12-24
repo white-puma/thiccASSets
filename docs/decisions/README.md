@@ -13,5 +13,6 @@ Why ThiccASSets is built the way it is. Each decision is short, and stays here e
 | [7](0007-downloading-backups.md)               | Backups can be downloaded, with your password. Replaces part of 5 | Accepted |
 | [8](0008-where-assets-are.md)                  | Where assets are, their history, and search                       | Accepted |
 | [9](0009-photos-and-documents.md)              | Photos and documents                                              | Accepted |
+| [10](0010-fields-and-templates.md)             | A household's own fields, and templates                           | Accepted |
 
 To propose one, copy the shape of an existing file and open a pull request.

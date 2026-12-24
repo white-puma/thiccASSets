@@ -46,7 +46,7 @@ _Last updated on 24 December 2026, for the code that will be 0.2._
 | Create, view, change, copy, archive and delete assets | Done                | `test/assets.test.ts`, `e2e/assets.spec.ts`                        |
 | Identification, ownership, places, money and notes    | Done                | Same files                                                         |
 | Photos, receipts, manuals and other files             | Done                | `test/files.test.ts`, `e2e/files.spec.ts`                          |
-| Custom categories, fields, statuses and templates     | Partly              | Categories and statuses are done. Fields and templates come in 0.2 |
+| Custom categories, fields, statuses and templates     | Done                | `test/fields.test.ts`, `e2e/fields.spec.ts`, `test/assets.test.ts` |
 | Individual items and quantities                       | Done                | `test/assets.test.ts`                                              |
 | Depreciation and value history                        | 0.2, reports in 0.6 |                                                                    |
 | Lifecycle, including sold, donated and disposed       | Done                | Statuses, archive and trash. `test/assets.test.ts`                 |
