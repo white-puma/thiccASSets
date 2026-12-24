@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Download, EllipsisVertical, FileText, X } from 'lucide-react';
 import { Dialog as RadixDialog } from 'radix-ui';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   type Asset,
@@ -231,17 +231,23 @@ function PhotoViewer({
   const url = useFileUrl();
   const returnFocus = useReturnFocus();
   const strip = useRef<HTMLUListElement>(null);
-  const [shown, setShown] = useState(start);
-  const index = Math.min(shown, photos.length - 1);
+  const [shown, setShown] = useState({ id: photos[start]?.id, index: start });
+  // The same photo wherever it is in the row by now, or the one in its place when it is deleted.
+  const found = photos.findIndex((item) => item.id === shown.id);
+  const index = found === -1 ? Math.min(shown.index, photos.length - 1) : found;
   const photo = photos[index] as AssetFile;
+  const order = photos.map((item) => item.id).join();
 
-  const show = (next: number, behavior: ScrollBehavior = 'auto') =>
+  const show = (next: number, behavior: ScrollBehavior = 'auto') => {
     strip.current?.scrollTo({ left: next * strip.current.clientWidth, behavior });
+  };
+  // Browsers differ in what they keep in view when a row changes, so that is not left to them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only for another order, not for a swipe
+  useLayoutEffect(() => show(index, 'instant'), [order]);
   const makeFirst = async () => {
     try {
       await api.post(`/households/${household.id}/assets/${asset.id}/files/${photo.id}/first`);
       await refresh(['household', household.id]);
-      show(0, 'instant');
       toast(t('files.isMain'));
     } catch (error) {
       toast(errorText(error), 'danger');
@@ -299,9 +305,10 @@ function PhotoViewer({
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard has to be able to scroll it
               tabIndex={0}
               aria-label={t('files.photos')}
-              onScroll={({ currentTarget: { scrollLeft, clientWidth } }) =>
-                setShown(Math.round(scrollLeft / clientWidth))
-              }
+              onScroll={({ currentTarget: { scrollLeft, clientWidth } }) => {
+                const at = Math.round(scrollLeft / clientWidth);
+                setShown({ id: photos[at]?.id, index: at });
+              }}
               className="flex h-full snap-x snap-mandatory overflow-x-auto outline-none motion-safe:scroll-smooth"
             >
               {photos.map((item, at) => (
