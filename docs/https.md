@@ -50,6 +50,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 0;
     }
 }
 ```
@@ -67,6 +68,15 @@ labels:
   traefik.http.routers.thiccassets.tls.certresolver: letsencrypt
   traefik.http.services.thiccassets.loadbalancer.server.port: "8080"
 ```
+
+## Uploading large files
+
+Some proxies refuse files above a certain size. Uploading a backup then fails with a message about the proxy.
+
+- **Nginx** allows 1 MB unless you say otherwise. Add `client_max_body_size 0;` inside `location /`.
+- **Nginx Proxy Manager** allows 2 GB. For more, add the same line under **Advanced**.
+- **Caddy and Traefik** have no limit.
+- **Cloudflare** allows 100 MB on its Free and Pro plans. For a larger file, open ThiccASSets by its own address at home.
 
 ## "The server did not accept this address"
 

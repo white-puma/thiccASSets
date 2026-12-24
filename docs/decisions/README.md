@@ -11,5 +11,6 @@ Why ThiccASSets is built the way it is. Each decision is short, and stays here e
 | [5](0005-one-backup-file.md)                   | One backup file, restored at start                                | Accepted |
 | [6](0006-agpl.md)                              | AGPL licence                                                      | Accepted |
 | [7](0007-downloading-backups.md)               | Backups can be downloaded, with your password. Replaces part of 5 | Accepted |
+| [8](0008-where-assets-are.md)                  | Where assets are, their history, and search                       | Accepted |
 
 To propose one, copy the shape of an existing file and open a pull request.

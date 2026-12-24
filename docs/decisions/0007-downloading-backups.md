@@ -18,4 +18,4 @@ The first reason against it still stands: a backup holds everybody's records and
 
 - After ten tries, right or wrong, five minutes have to pass.
 - The file is not encrypted. Whoever has it can read it, so the app says so before each download.
-- Putting a downloaded backup on a new server still means copying it into the `backups` folder. Uploading it in the browser is in the [backlog](../backlog.md).
+- Putting a downloaded backup on a new server meant copying it into the `backups` folder in 0.1. Since 0.2 it can be uploaded in the browser. The upload is checked like any other backup, and nothing changes until somebody restores it.

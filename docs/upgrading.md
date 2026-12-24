@@ -26,3 +26,5 @@ An older version refuses to open a database that a newer one has changed, becaus
 5. [Restore](backups.md#restoring) the `pre-upgrade` backup from the command line, and restart.
 
 Anything entered since the upgrade is not in that backup.
+
+A backup from a newer version cannot be restored in an older one, and an upload of one is refused.

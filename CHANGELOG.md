@@ -2,6 +2,31 @@
 
 Changes that matter to people who run ThiccASSets. Versions follow [semantic versioning](https://semver.org). Until 1.0, a release such as 0.2 may ask you to change something, and says so at the top.
 
+## [Unreleased]
+
+What will be version 0.2. It is in the `edge` image now, and [the roadmap](docs/backlog.md) says what is still to come before the release.
+
+### Added
+
+- Locations in a tree as deep as you like, from a property down to a box, that can be moved with everything inside
+- Assets with a category, status, condition, tags, serial number and other details, an owner and co-owners, prices in any currency, and a warranty date
+- Numbers of the same thing, kept in one location or split over several, with a mark when they run low
+- Where an asset is now and where it belongs, with one button to put it back
+- The history of each asset: who moved or changed it, and what it was before
+- Search in every detail and in the names of locations, owners and tags, with filters and sorting
+- Moving, archiving or changing many assets at once
+- A trash that keeps assets for 30 days
+- Categories and statuses you can change to suit your home
+- Uploading a downloaded backup in the browser, so that moving to a new server needs no copying of files
+
+### Changed
+
+- On a phone, People, Settings and Server are now under **More**
+
+### Fixed
+
+- Restoring the oldest of three "Before a restore" backups failed, because making the next one removed it first
+
 ## [0.1.0]
 
 The first version. It has accounts, households and backups, but **no assets yet**. Those come in 0.2.

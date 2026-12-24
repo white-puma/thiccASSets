@@ -34,7 +34,7 @@ If a setting is not valid, the container stops and the log says which one and wh
 | Name                 | What it is                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------- |
 | `thiccassets.sqlite` | The database. `-wal` and `-shm` files beside it belong to it                          |
-| `files/`             | Uploaded files. Empty until assets arrive in version 0.2                              |
+| `files/`             | Uploaded files. Empty until photos and documents arrive in version 0.2                |
 | `backups/`           | Backups                                                                               |
 | `secret.key`         | Signs the sign-in cookies. Created on first start. Losing it only signs everybody out |
 

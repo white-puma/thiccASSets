@@ -15,18 +15,21 @@ Each phase ends in a release you can install, and the next one starts only when 
 
 [Requirements](requirements.md) tracks each item of the original brief.
 
-## Next: phase 2
+## Now: phase 2
 
-Not started. In rough order:
-
-1. Location tree, with a type on each level, moving, and a refusal to make loops
-2. Assets with identification, ownership, places, money and notes. Individual items and quantities, including split quantities
-3. Categories, custom fields, statuses, tags and templates
-4. Photos and documents: checks by content, limits, HEIC conversion, location data removed, private downloads
-5. Search, filters, saved views, bulk changes
-6. Trash that keeps things for 30 days, and a page that shows disk use
-7. Import from Excel and CSV with matching, checks and a preview. Export to both
-8. Private items that household administrators cannot see, and sharing with guests
+| Part                                                                                                                                   | Status |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Location tree, with a type on each level, moving, and a refusal to make loops                                                          | Done   |
+| Assets with identification, ownership, locations, money and notes. Single items and quantities, including split quantities             | Done   |
+| Categories, statuses and tags                                                                                                          | Done   |
+| Search, filters and bulk changes                                                                                                       | Done   |
+| Trash that keeps things for 30 days                                                                                                    | Done   |
+| Uploading a downloaded backup in the browser                                                                                           | Done   |
+| Photos and documents: checks by content, limits, HEIC conversion, location data removed, private downloads. A page that shows disk use | Next   |
+| Custom fields and templates                                                                                                            |        |
+| Import from Excel and CSV with matching, checks and a preview. Export to both                                                          |        |
+| Value history, depreciation, insurance, related assets and duplicates                                                                  |        |
+| Private items that household administrators cannot see, sharing with guests, and saved views                                           |        |
 
 ## Found along the way
 
@@ -34,9 +37,9 @@ Not started. In rough order:
 | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------- |
 | Unraid template for Community Applications                                        | Fills in Unraid's form and gives an update button                                        | Before 1.0 |
 | Confirmed install steps for TrueNAS, HexOS, Synology, QNAP, Proxmox and Portainer | Nobody has tried them on real hardware                                                   | Before 1.0 |
-| Uploading a downloaded backup in the browser                                      | Restoring on a new server means copying the file into a folder first                     | 0.2        |
 | Deleting an account                                                               | Only disabling exists today. Deleting has to decide what happens to the person's records | 0.2        |
 | Letting people other than server administrators create a household                | Needs a server setting                                                                   | 0.2        |
-| Load each area's page only when it is opened                                      | The interface is one 200 KB download. Fine now, not when maps and the calendar arrive    | 0.3        |
+| Load each area's page only when it is opened                                      | The interface is one 225 KB download. Fine now, not when maps and the calendar arrive    | 0.3        |
+| Changing the order of statuses                                                    | New assets get the first one, and only the order they were made in decides which that is | 0.2        |
 | A second language                                                                 | The texts are ready for it. Needs a translator                                           | Any time   |
 | Shopping list, suppliers, projects, kits, spare parts, replacement planning       | From the brief. Smaller than the phases, and each needs assets first                     | 0.5 to 1.x |

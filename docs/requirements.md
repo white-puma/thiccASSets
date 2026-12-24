@@ -1,8 +1,8 @@
 # Requirements
 
-What the original brief asks for, and where each part stands. A requirement is **done** only when it is built and has a test. **Partly** says what is missing. A number such as **0.3** is the version it is planned for, and nothing of it exists yet. The [roadmap](backlog.md) describes the versions.
+What the original brief asks for, and where each part stands. A requirement is **done** only when it is built and has a test. **Partly** says what is missing. A number such as **0.3** is the version it is planned for, and nothing of it exists yet. What is done but not in a release is in the `edge` image. The [roadmap](backlog.md) describes the versions.
 
-_Last updated for version 0.1.0._
+_Last updated on 24 December 2026, for the code that will be 0.2._
 
 ## 1. Development approach
 
@@ -21,43 +21,43 @@ _Last updated for version 0.1.0._
 
 ## 3. Self-hosting
 
-| Requirement                                                              | Status     | Where                                                              |
-| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------ |
-| Images for AMD64 and ARM64                                               | Done       | Built and tested on both kinds of machine by `checks.yml`          |
-| Docker Compose file                                                      | Done       | `docker-compose.yml`                                               |
-| Published to GitHub's registry                                           | Done       | `publish.yml`. Test images today, and releases from 0.1.0          |
-| Data kept when a container is replaced                                   | Done       | `docker/smoke-test.sh`                                             |
-| Ports, variables and folders can be changed                              | Done       | [Configuration](configuration.md), `test/config.test.ts`           |
-| Reverse proxies and HTTPS                                                | Done       | [HTTPS](https.md), `test/proxy.test.ts`                            |
-| No cloud, no paid services, no telemetry, works offline                  | Done       | The content policy blocks everything from outside                  |
-| Low memory and processor use                                             | Partly     | Light today. Will be measured with full data in 0.2 and before 1.0 |
-| Health checks                                                            | Done       | `docker/healthcheck.ts`                                            |
-| Not root                                                                 | Done       | `docker/smoke-test.sh`                                             |
-| Backup, restore and upgrade                                              | Done       | `test/backup.test.ts`, `test/migrate.test.ts`                      |
-| Offline copies of a backup, downloaded in the browser                    | Done       | `test/backup.test.ts`, `e2e/server.spec.ts`                        |
-| Guides for Unraid, Proxmox, TrueNAS, HexOS, Portainer, Synology and QNAP | Partly     | [Written](install.md). Only Unraid has been tried on real hardware |
-| Logo and WebUI link in Unraid                                            | Done       | Labels in the `Dockerfile`, checked by `docker/smoke-test.sh`      |
-| Unraid template                                                          | Before 1.0 |                                                                    |
+| Requirement                                                              | Status     | Where                                                                             |
+| ------------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------------- |
+| Images for AMD64 and ARM64                                               | Done       | Built and tested on both kinds of machine by `checks.yml`                         |
+| Docker Compose file                                                      | Done       | `docker-compose.yml`                                                              |
+| Published to GitHub's registry                                           | Done       | `publish.yml`. Test images today, and releases from 0.1.0                         |
+| Data kept when a container is replaced                                   | Done       | `docker/smoke-test.sh`                                                            |
+| Ports, variables and folders can be changed                              | Done       | [Configuration](configuration.md), `test/config.test.ts`                          |
+| Reverse proxies and HTTPS                                                | Done       | [HTTPS](https.md), `test/proxy.test.ts`                                           |
+| No cloud, no paid services, no telemetry, works offline                  | Done       | The content policy blocks everything from outside                                 |
+| Low memory and processor use                                             | Partly     | 10,000 assets are searched in about 30 ms. Will be measured with files before 1.0 |
+| Health checks                                                            | Done       | `docker/healthcheck.ts`                                                           |
+| Not root                                                                 | Done       | `docker/smoke-test.sh`                                                            |
+| Backup, restore and upgrade                                              | Done       | `test/backup.test.ts`, `test/migrate.test.ts`                                     |
+| Offline copies of a backup, downloaded in the browser                    | Done       | Uploading them again, too. `test/backup.test.ts`, `e2e/server.spec.ts`            |
+| Guides for Unraid, Proxmox, TrueNAS, HexOS, Portainer, Synology and QNAP | Partly     | [Written](install.md). Only Unraid has been tried on real hardware                |
+| Logo and WebUI link in Unraid                                            | Done       | Labels in the `Dockerfile`, checked by `docker/smoke-test.sh`                     |
+| Unraid template                                                          | Before 1.0 |                                                                                   |
 
 ## 4. Assets
 
-| Requirement                                           | Status              |
-| ----------------------------------------------------- | ------------------- |
-| Create, view, change, copy, archive and delete assets | 0.2                 |
-| Identification, ownership, places, money and notes    | 0.2                 |
-| Photos, receipts, manuals and other files             | 0.2                 |
-| Custom categories, fields, statuses and templates     | 0.2                 |
-| Individual items and quantities                       | 0.2                 |
-| Depreciation and value history                        | 0.2, reports in 0.6 |
-| Lifecycle, including sold, donated and disposed       | 0.2                 |
+| Requirement                                           | Status              | Where                                                              |
+| ----------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
+| Create, view, change, copy, archive and delete assets | Done                | `test/assets.test.ts`, `e2e/assets.spec.ts`                        |
+| Identification, ownership, places, money and notes    | Done                | Same files                                                         |
+| Photos, receipts, manuals and other files             | 0.2                 |                                                                    |
+| Custom categories, fields, statuses and templates     | Partly              | Categories and statuses are done. Fields and templates come in 0.2 |
+| Individual items and quantities                       | Done                | `test/assets.test.ts`                                              |
+| Depreciation and value history                        | 0.2, reports in 0.6 |                                                                    |
+| Lifecycle, including sold, donated and disposed       | Done                | Statuses, archive and trash. `test/assets.test.ts`                 |
 
 ## 5. Locations
 
-| Requirement                                              | Status |
-| -------------------------------------------------------- | ------ |
-| Unlimited depth, several properties, moving, breadcrumbs | 0.2    |
-| Assets in a place, with or without the places inside it  | 0.2    |
-| Moving many assets at once                               | 0.2    |
+| Requirement                                              | Status | Where                                       |
+| -------------------------------------------------------- | ------ | ------------------------------------------- |
+| Unlimited depth, several properties, moving, breadcrumbs | Done   | `test/assets.test.ts`, `e2e/assets.spec.ts` |
+| Assets in a place, with or without the places inside it  | Done   | Same files                                  |
+| Moving many assets at once                               | Done   | Same files                                  |
 
 ## 6. Visual maps
 
@@ -141,20 +141,20 @@ _Last updated for version 0.1.0._
 
 ## 15. Search, labels and scanning
 
-| Requirement                                          | Status |
-| ---------------------------------------------------- | ------ |
-| Search, filters, sorting and saved views             | 0.2    |
-| QR codes, printable labels and scanning with a phone | 0.3    |
+| Requirement                                          | Status                          |
+| ---------------------------------------------------- | ------------------------------- |
+| Search, filters, sorting and saved views             | Partly. Saved views come in 0.2 |
+| QR codes, printable labels and scanning with a phone | 0.3                             |
 
 ## 16. More for assets
 
-| Requirement                                                                  | Status                                                     |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Activity and audit log                                                       | Done for everything that exists. `test/households.test.ts` |
-| Relationships, components, bulk changes, duplicate detection, trash          | 0.2                                                        |
-| Warranties, insurance, stock levels and usage logs                           | 0.2, with reminders in 0.4                                 |
-| Shopping lists, suppliers, projects, kits, spare parts, replacement planning | 0.5 to 1.x                                                 |
-| Reading receipts on the server itself, Home Assistant                        | After 1.0                                                  |
+| Requirement                                                                  | Status                                                                                         |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Activity and audit log                                                       | Done for everything that exists. `test/households.test.ts`                                     |
+| Relationships, components, bulk changes, duplicate detection, trash          | Partly. Bulk changes and the trash are done. The rest comes in 0.2                             |
+| Warranties, insurance, stock levels and usage logs                           | Partly. Warranty dates and stock levels are done. The rest comes in 0.2, with reminders in 0.4 |
+| Shopping lists, suppliers, projects, kits, spare parts, replacement planning | 0.5 to 1.x                                                                                     |
+| Reading receipts on the server itself, Home Assistant                        | After 1.0                                                                                      |
 
 ## 17. Interface
 
@@ -206,12 +206,12 @@ _Last updated for version 0.1.0._
 
 ## 22. Tests
 
-| Kind                                                                           | Status            | Where                  |
-| ------------------------------------------------------------------------------ | ----------------- | ---------------------- |
-| Unit, API, permission, migration, backup and restore                           | Done              | `test/`                |
-| Whole journeys at two screen sizes                                             | Done              | `e2e/`                 |
-| Container                                                                      | Done              | `docker/smoke-test.sh` |
-| Import and export, thousands of assets, large uploads, lending, recurring work | With each feature |                        |
+| Kind                                                                           | Status            | Where                                      |
+| ------------------------------------------------------------------------------ | ----------------- | ------------------------------------------ |
+| Unit, API, permission, migration, backup and restore                           | Done              | `test/`                                    |
+| Whole journeys at two screen sizes                                             | Done              | `e2e/`                                     |
+| Container                                                                      | Done              | `docker/smoke-test.sh`                     |
+| Import and export, thousands of assets, large uploads, lending, recurring work | With each feature | Thousands of assets: `test/assets.test.ts` |
 
 ## 23 and 24. Roadmap and ways of working
 
