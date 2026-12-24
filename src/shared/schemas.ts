@@ -81,6 +81,7 @@ export const meSchema = z.object({
   email: z.string(),
   isSystemAdmin: z.boolean(),
   theme: z.enum(THEMES),
+  canCreateHouseholds: z.boolean(),
   memberships: z.array(z.object({ household: householdSchema, role: roleSchema })),
 });
 export type Me = z.infer<typeof meSchema>;
@@ -93,6 +94,26 @@ export const changeEmailSchema = z.object({
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(PASSWORD_MAX),
   newPassword: passwordSchema,
+});
+
+/** For what cannot be undone. */
+export const confirmPasswordSchema = z.object({
+  password: z.string().min(1).max(PASSWORD_MAX),
+});
+
+export const accountDeletionSchema = z.object({
+  /** Nobody else belongs to these, so they are deleted with everything in them. */
+  households: z.array(z.object({ id, name: z.string() })),
+  /** The names of households that need another administrator first. */
+  onlyAdminOf: z.array(z.string()),
+  /** The server needs another administrator first. */
+  lastSystemAdmin: z.boolean(),
+});
+export type AccountDeletion = z.infer<typeof accountDeletionSchema>;
+
+export const deleteAccountSchema = confirmPasswordSchema.extend({
+  /** The households that go with it, to be sure that whoever confirms this knows about them. */
+  householdIds: z.array(id).max(1000),
 });
 
 export const sessionSchema = z.object({
@@ -871,6 +892,13 @@ export const updateAdminUserSchema = z
   .object({ isSystemAdmin: z.boolean(), disabled: z.boolean() })
   .partial();
 
+export const serverSettingsSchema = z.object({
+  /** Whether everybody with an account can create a household, or only server administrators. */
+  openHouseholds: z.boolean(),
+});
+export type ServerSettings = z.infer<typeof serverSettingsSchema>;
+export const updateServerSettingsSchema = serverSettingsSchema.partial();
+
 export const resetLinkSchema = z.object({ token: z.string(), expiresAt: isoDate });
 
 export const adminHouseholdSchema = z.object({
@@ -897,9 +925,6 @@ export const backupSchema = z.object({
 });
 export type Backup = z.infer<typeof backupSchema>;
 
-export const downloadBackupSchema = z.object({
-  password: z.string().min(1).max(PASSWORD_MAX),
-});
 export const backupDownloadSchema = z.object({ token: z.string(), expiresAt: isoDate });
 
 export const backupStatusSchema = z.object({

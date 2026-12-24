@@ -236,6 +236,12 @@ export const auditLog = sqliteTable(
   ],
 );
 
+/** What server administrators choose in the interface. What is not here has its usual value. */
+export const serverSetting = sqliteTable('server_setting', {
+  key: text('key').primaryKey(),
+  value: text('value', { mode: 'json' }).notNull(),
+});
+
 // Locations and assets -------------------------------------------------------
 
 /** One tree for everything from a property down to a box on a shelf, as deep as people like. */

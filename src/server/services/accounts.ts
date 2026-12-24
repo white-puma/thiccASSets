@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, isNull, lte, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, lte, ne, sql } from 'drizzle-orm';
 import type {
   AdminUser,
   Household,
@@ -24,6 +24,7 @@ import { AppError, notFound } from '../errors.ts';
 import { createToken, hashToken } from '../tokens.ts';
 import { type Actor, recordAudit } from './audit.ts';
 import { createHousehold, listMemberships } from './households.ts';
+import { canCreateHouseholds } from './server-settings.ts';
 
 const HOUR = 60 * 60 * 1000;
 const RESET_LINK_HOURS = 24;
@@ -83,7 +84,11 @@ export async function completeSetup(db: Db, auth: Auth, input: SetupInput): Prom
 // The signed-in person -------------------------------------------------------
 
 export function getMe(db: Db, current: SessionUser): Me {
-  return { ...current, memberships: listMemberships(db, current.id) };
+  return {
+    ...current,
+    canCreateHouseholds: canCreateHouseholds(db, current),
+    memberships: listMemberships(db, current.id),
+  };
 }
 
 export function updateMe(
@@ -291,6 +296,15 @@ export function listUsers(db: Tx): AdminUser[] {
     }));
 }
 
+/** Whether nobody could look after the server without this account. */
+export function isLastSystemAdmin(db: Tx, userId: string): boolean {
+  const active = listUsers(db).filter((account) => account.isSystemAdmin && !account.disabled);
+  return active.length === 1 && active[0]?.id === userId;
+}
+
+export const lastSystemAdmin = () =>
+  new AppError('last_system_admin', 'ThiccASSets needs at least one active system administrator.');
+
 export function updateUser(
   db: Db,
   actor: Actor,
@@ -302,20 +316,7 @@ export function updateUser(
     if (!before) throw notFound('That account');
     const isSystemAdmin = input.isSystemAdmin ?? before.isSystemAdmin;
     const disabled = input.disabled ?? before.disabled;
-    const wasActiveAdmin = before.isSystemAdmin && !before.disabled;
-    if (wasActiveAdmin && (!isSystemAdmin || disabled)) {
-      const admins = tx
-        .select({ n: count() })
-        .from(user)
-        .where(and(eq(user.isSystemAdmin, true), isNull(user.disabledAt)))
-        .get();
-      if ((admins?.n ?? 0) <= 1) {
-        throw new AppError(
-          'last_system_admin',
-          'ThiccASSets needs at least one active system administrator.',
-        );
-      }
-    }
+    if ((!isSystemAdmin || disabled) && isLastSystemAdmin(tx, userId)) throw lastSystemAdmin();
     const target = { type: 'user', id: userId, name: before.name };
     if (isSystemAdmin !== before.isSystemAdmin) {
       tx.update(user).set({ isSystemAdmin }).where(eq(user.id, userId)).run();

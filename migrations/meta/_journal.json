@@ -43,6 +43,13 @@
       "when": 1798077398997,
       "tag": "0005_privacy_shares_and_views",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798078466239,
+      "tag": "0006_server_settings",
+      "breakpoints": true
     }
   ]
 }

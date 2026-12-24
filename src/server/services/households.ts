@@ -192,32 +192,37 @@ export function changeRole(
 export function removeMember(db: Db, actor: Actor, householdId: string, memberId: string): void {
   db.transaction((tx) => {
     const member = getMember(tx, householdId, memberId);
-    if (member.role === 'household_admin') assertAnotherAdmin(tx, householdId);
-    tx.delete(membership).where(eq(membership.id, memberId)).run();
-    tx.update(person)
-      .set({ userId: null })
-      .where(and(eq(person.householdId, householdId), eq(person.userId, member.userId)))
-      .run();
-    tx.delete(savedView)
-      .where(
-        and(
-          eq(savedView.householdId, householdId),
-          eq(savedView.userId, member.userId),
-          eq(savedView.shared, false),
-        ),
-      )
-      .run();
-    recordAudit(tx, {
-      householdId,
-      actor,
-      action: actor.id === member.userId ? 'member.left' : 'member.removed',
-      target: { type: 'user', id: member.userId, name: member.name },
-    });
+    endMembership(tx, actor, householdId, member.userId);
+  });
+}
+
+/** The same, as a part of deleting an account. */
+export function endMembership(tx: Tx, actor: Actor, householdId: string, userId: string): void {
+  const member = listMembers(tx, householdId).find((m) => m.userId === userId);
+  if (!member) throw notFound('That member');
+  if (member.role === 'household_admin') assertAnotherAdmin(tx, householdId);
+  tx.delete(membership).where(eq(membership.id, member.id)).run();
+  tx.update(person)
+    .set({ userId: null })
+    .where(and(eq(person.householdId, householdId), eq(person.userId, userId)))
+    .run();
+  tx.delete(savedView)
+    .where(
+      and(
+        eq(savedView.householdId, householdId),
+        eq(savedView.userId, userId),
+        eq(savedView.shared, false),
+      ),
+    )
+    .run();
+  recordAudit(tx, {
+    householdId,
+    actor,
+    action: actor.id === userId ? 'member.left' : 'member.removed',
+    target: { type: 'user', id: userId, name: member.name },
   });
 }
 
 export function leaveHousehold(db: Db, member: SessionUser, householdId: string): void {
-  const own = listMembers(db, householdId).find((m) => m.userId === member.id);
-  if (!own) throw notFound('That household');
-  removeMember(db, member, householdId, own.id);
+  db.transaction((tx) => endMembership(tx, member, householdId, member.id));
 }

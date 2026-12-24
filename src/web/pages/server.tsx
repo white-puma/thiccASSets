@@ -8,7 +8,7 @@ import {
   type AdminUser,
   type Backup,
   type backupDownloadSchema,
-  downloadBackupSchema,
+  confirmPasswordSchema,
   householdSettingsSchema,
   type resetLinkSchema,
 } from '../../shared/schemas.ts';
@@ -243,7 +243,7 @@ function DownloadBackup({ backup, onDone }: { backup: Backup; onDone: () => void
   const { t } = useTranslation();
   const toast = useToast();
   const form = useForm({
-    schema: downloadBackupSchema,
+    schema: confirmPasswordSchema,
     initial: { password: '' },
     onSubmit: async (values) => {
       const { token } = await api.post<z.infer<typeof backupDownloadSchema>>(

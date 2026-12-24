@@ -4,17 +4,21 @@ import { eq } from 'drizzle-orm';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
+  accountDeletionSchema,
   adminHouseholdSchema,
   adminUserSchema,
   auditPageSchema,
   backupDownloadSchema,
   backupSchema,
   backupStatusSchema,
-  downloadBackupSchema,
+  confirmPasswordSchema,
+  deleteAccountSchema,
   pageQuerySchema,
   resetLinkSchema,
+  serverSettingsSchema,
   storageSchema,
   updateAdminUserSchema,
+  updateServerSettingsSchema,
 } from '../../../shared/schemas.ts';
 import {
   createBackup,
@@ -38,7 +42,9 @@ import {
   updateUser,
 } from '../../services/accounts.ts';
 import { listAudit, recordAudit } from '../../services/audit.ts';
+import { deleteAccount, planDeletion } from '../../services/deletion.ts';
 import { filesByHousehold } from '../../services/files.ts';
+import { getServerSettings, updateServerSettings } from '../../services/server-settings.ts';
 import { currentSession } from '../access.ts';
 import type { AppDeps } from '../app.ts';
 import { type Api, idParam, noContent, STRICT_LIMIT, tokenParams } from './types.ts';
@@ -68,6 +74,56 @@ export function adminRoutes(api: Api, { auth, config, db, restart }: AppDeps): v
       },
     },
     (request) => updateUser(db, currentSession(request).user, request.params.userId, request.body),
+  );
+
+  api.get(
+    '/admin/users/:userId/deletion',
+    {
+      config: access,
+      schema: {
+        tags,
+        summary: 'What deleting an account takes along, and what stops it',
+        params: z.object({ userId: idParam }),
+        response: { 200: accountDeletionSchema },
+      },
+    },
+    (request) => planDeletion(db, request.params.userId),
+  );
+
+  api.post(
+    '/admin/users/:userId/deletion',
+    {
+      config: { ...access, rateLimit: STRICT_LIMIT },
+      schema: {
+        tags,
+        summary: 'Delete an account for good, after entering your own password',
+        params: z.object({ userId: idParam }),
+        body: deleteAccountSchema,
+        response: { 204: noContent },
+      },
+    },
+    async (request, reply) => {
+      const { user } = currentSession(request);
+      const { password, householdIds } = request.body;
+      await requirePassword(auth, user.id, password, 'password');
+      deleteAccount(db, user, request.params.userId, householdIds);
+      return reply.status(204).send(null);
+    },
+  );
+
+  api.get(
+    '/admin/settings',
+    { config: access, schema: { tags, response: { 200: serverSettingsSchema } } },
+    () => getServerSettings(db),
+  );
+
+  api.patch(
+    '/admin/settings',
+    {
+      config: access,
+      schema: { tags, body: updateServerSettingsSchema, response: { 200: serverSettingsSchema } },
+    },
+    (request) => updateServerSettings(db, currentSession(request).user, request.body),
   );
 
   api.post(
@@ -241,7 +297,7 @@ export function adminRoutes(api: Api, { auth, config, db, restart }: AppDeps): v
         tags,
         summary: 'Confirm your password and get a link to a backup file that works for 5 minutes',
         params: backupParams,
-        body: downloadBackupSchema,
+        body: confirmPasswordSchema,
         response: { 201: backupDownloadSchema },
       },
     },

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   auditPageSchema,
+  confirmPasswordSchema,
   createdInvitationSchema,
   createInvitationSchema,
   householdSchema,
@@ -13,7 +14,9 @@ import {
   updateHouseholdSchema,
   updatePersonSchema,
 } from '../../../shared/schemas.ts';
+import { requirePassword } from '../../services/accounts.ts';
 import { listAudit } from '../../services/audit.ts';
+import { deleteHousehold } from '../../services/deletion.ts';
 import {
   changeRole,
   getHousehold,
@@ -32,10 +35,11 @@ import {
   idParam,
   noContent,
   householdParams as params,
+  STRICT_LIMIT,
 } from './types.ts';
 
 /** Everything inside one household. The access check has already matched the path to the user. */
-export function householdRoutes(api: Api, { db }: AppDeps): void {
+export function householdRoutes(api: Api, { auth, db }: AppDeps): void {
   api.get(
     base,
     {
@@ -110,6 +114,26 @@ export function householdRoutes(api: Api, { db }: AppDeps): void {
     async (request, reply) => {
       const { householdId } = currentHousehold(request);
       removeMember(db, currentSession(request).user, householdId, request.params.memberId);
+      return reply.status(204).send(null);
+    },
+  );
+
+  api.post(
+    `${base}/deletion`,
+    {
+      config: { access: { household: 'household.manage' }, rateLimit: STRICT_LIMIT },
+      schema: {
+        tags: ['Households'],
+        summary: 'Delete the household for good, with everything in it. Only for its last member',
+        params,
+        body: confirmPasswordSchema,
+        response: { 204: noContent },
+      },
+    },
+    async (request, reply) => {
+      const { user } = currentSession(request);
+      await requirePassword(auth, user.id, request.body.password, 'password');
+      deleteHousehold(db, user, currentHousehold(request).householdId);
       return reply.status(204).send(null);
     },
   );
